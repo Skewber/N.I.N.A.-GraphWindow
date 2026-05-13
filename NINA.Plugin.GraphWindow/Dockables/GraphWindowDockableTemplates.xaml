@@ -1,0 +1,87 @@
+<ResourceDictionary
+    x:Class="NINA.Plugin.GraphWindow.Dockables.GraphWindowDockableTemplates"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:plots="clr-namespace:NINA.Plugin.GraphWindow.Plots"
+    xmlns:views="clr-namespace:NINA.Plugin.GraphWindow.Views"
+    xmlns:oxy="clr-namespace:OxyPlot.Wpf;assembly=OxyPlot.Wpf">
+
+    <!-- Mode-button style: highlight when the VM's Mode equals this button's tag. -->
+    <Style x:Key="GW_ModeButton" TargetType="Button">
+        <Setter Property="Margin" Value="2,0" />
+        <Setter Property="Padding" Value="8,2" />
+        <Setter Property="MinWidth" Value="60" />
+    </Style>
+
+    <!-- The dockable DataTemplate. Key follows N.I.N.A.'s convention:
+         "<fully-qualified-vm>_Dockable". -->
+    <DataTemplate x:Key="NINA.Plugin.GraphWindow.Dockables.GraphWindowDockable_Dockable">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Toolbar with mode buttons -->
+            <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="5">
+                <TextBlock Text="Mode:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <Button Style="{StaticResource GW_ModeButton}"
+                        Content="Line"
+                        Command="{Binding SetModeCommand}"
+                        CommandParameter="{x:Static plots:GraphMode.Line}" />
+                <Button Style="{StaticResource GW_ModeButton}"
+                        Content="Row mean"
+                        Command="{Binding SetModeCommand}"
+                        CommandParameter="{x:Static plots:GraphMode.RowMean}" />
+                <Button Style="{StaticResource GW_ModeButton}"
+                        Content="Col mean"
+                        Command="{Binding SetModeCommand}"
+                        CommandParameter="{x:Static plots:GraphMode.ColumnMean}" />
+                <Button Style="{StaticResource GW_ModeButton}"
+                        Content="Heatmap"
+                        Command="{Binding SetModeCommand}"
+                        CommandParameter="{x:Static plots:GraphMode.Heatmap}" />
+                <Button Style="{StaticResource GW_ModeButton}"
+                        Content="3D surface"
+                        Command="{Binding SetModeCommand}"
+                        CommandParameter="{x:Static plots:GraphMode.Surface3D}" />
+                <TextBlock Margin="16,0,0,0"
+                           VerticalAlignment="Center"
+                           Opacity="0.7"
+                           Text="{Binding Mode, StringFormat='current: {0}'}" />
+            </StackPanel>
+
+            <!-- Main area: image+overlay on the left, plot/3D on the right. -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="5" />
+                    <ColumnDefinition Width="2*" />
+                </Grid.ColumnDefinitions>
+
+                <views:ImageOverlayView Grid.Column="0" DataContext="{Binding}" />
+
+                <GridSplitter Grid.Column="1"
+                              Width="5"
+                              HorizontalAlignment="Stretch"
+                              Background="#404040" />
+
+                <!-- Right side: 2D plot OR 3D viewport, depending on Mode. -->
+                <Grid Grid.Column="2">
+                    <oxy:PlotView Model="{Binding PlotModel}"
+                                  Visibility="{Binding PlotModel,
+                                      Converter={StaticResource NullToVisibilityCollapsedConverter}}" />
+                    <views:Surface3DView Model3D="{Binding Surface3DModel}"
+                                         Visibility="{Binding Surface3DModel,
+                                             Converter={StaticResource NullToVisibilityCollapsedConverter}}" />
+                    <TextBlock HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               Opacity="0.5"
+                               Text="Drag a line or box on the image to see the graph."
+                               Visibility="{Binding HasRoi,
+                                   Converter={StaticResource InverseBooleanToVisibilityCollapsedConverter}}" />
+                </Grid>
+            </Grid>
+        </Grid>
+    </DataTemplate>
+</ResourceDictionary>

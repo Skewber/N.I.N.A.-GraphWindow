@@ -1,0 +1,43 @@
+<UserControl
+    x:Class="NINA.Plugin.GraphWindow.Views.Surface3DView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Background="#101010"
+    Focusable="True"
+    ClipToBounds="True">
+    <Grid>
+        <Viewport3D x:Name="Viewport"
+                    MouseLeftButtonDown="Viewport_MouseLeftButtonDown"
+                    MouseMove="Viewport_MouseMove"
+                    MouseLeftButtonUp="Viewport_MouseLeftButtonUp"
+                    MouseWheel="Viewport_MouseWheel">
+            <Viewport3D.Camera>
+                <PerspectiveCamera x:Name="Camera"
+                                   FieldOfView="45"
+                                   Position="0,0,100"
+                                   LookDirection="0,0,-1"
+                                   UpDirection="0,1,0" />
+            </Viewport3D.Camera>
+
+            <ModelVisual3D x:Name="LightsVisual">
+                <ModelVisual3D.Content>
+                    <Model3DGroup>
+                        <AmbientLight Color="#404040" />
+                        <DirectionalLight Color="#C0C0C0" Direction="-1,-1,-1" />
+                        <DirectionalLight Color="#606060" Direction="1,1,-0.5" />
+                    </Model3DGroup>
+                </ModelVisual3D.Content>
+            </ModelVisual3D>
+
+            <ModelVisual3D x:Name="MeshVisual" />
+        </Viewport3D>
+
+        <TextBlock HorizontalAlignment="Right"
+                   VerticalAlignment="Bottom"
+                   Margin="6"
+                   Opacity="0.5"
+                   Foreground="White"
+                   FontSize="10"
+                   Text="drag to rotate · wheel to zoom" />
+    </Grid>
+</UserControl>
