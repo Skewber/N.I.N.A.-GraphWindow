@@ -91,29 +91,19 @@ namespace NINA.Plugin.GraphWindow.Dockables {
 
         public void ClearRoi() {
             HasRoi = false;
-            PlotModel = null;
+            PlotModelFactory = null;
             Surface3D = null;
         }
 
-        private PlotModel plotModel;
-        public PlotModel PlotModel {
-            get => plotModel;
-            private set {
-                plotModel = value;
-                // The PropertyChanged invocation pushes synchronously through to the
-                // bound oxy:PlotView, which calls OxyPlot's PlotModel.AttachPlotView.
-                // OxyPlot throws if a different PlotView already owns the same model.
-                // That can happen when AvalonDock briefly keeps two visual trees alive
-                // for the same dockable (e.g., across a dock/float transition). The
-                // currently-visible PlotView still renders fine — swallow the conflict
-                // so it doesn't crash the host.
-                try {
-                    RaisePropertyChanged();
-                } catch (InvalidOperationException ex)
-                    when (ex.Message?.Contains("already in use") == true) {
-                    Logger.Debug("OxyPlot reattachment ignored: " + ex.Message);
-                }
-            }
+        // We hand the view a *factory* rather than a PlotModel because OxyPlot's
+        // PlotModel can only be owned by a single PlotView. AvalonDock can keep
+        // two visual trees of the same dockable alive across dock/float transitions,
+        // and each one's PlotView would otherwise fight over the same model. Binding
+        // to a Func via FuncInvokeConverter lets every PlotView build its own copy.
+        private Func<PlotModel> plotModelFactory;
+        public Func<PlotModel> PlotModelFactory {
+            get => plotModelFactory;
+            private set { plotModelFactory = value; RaisePropertyChanged(); }
         }
 
         private SurfacePackage surface3D;
@@ -184,7 +174,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
 
         private void RecomputePlotCore() {
             if (!HasRoi || RenderedImage?.RawImageData?.Data?.FlatArray == null) {
-                PlotModel = null;
+                PlotModelFactory = null;
                 Surface3D = null;
                 return;
             }
@@ -195,7 +185,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
 
             if (Mode == GraphMode.Line) {
                 var profile = PixelSampler.LineProfile(flat, w, h, roiX0, roiY0, roiX1, roiY1);
-                PlotModel = PlotBuilder.Line(profile);
+                PlotModelFactory = () => PlotBuilder.Line(profile);
                 Surface3D = null;
                 return;
             }
@@ -212,19 +202,22 @@ namespace NINA.Plugin.GraphWindow.Dockables {
 
             switch (Mode) {
                 case GraphMode.RowMean:
-                    PlotModel = PlotBuilder.RowMean(PixelSampler.RowMean(box));
+                    var rowMeans = PixelSampler.RowMean(box);
+                    PlotModelFactory = () => PlotBuilder.RowMean(rowMeans);
                     Surface3D = null;
                     break;
                 case GraphMode.ColumnMean:
-                    PlotModel = PlotBuilder.ColumnMean(PixelSampler.ColumnMean(box));
+                    var colMeans = PixelSampler.ColumnMean(box);
+                    PlotModelFactory = () => PlotBuilder.ColumnMean(colMeans);
                     Surface3D = null;
                     break;
                 case GraphMode.Heatmap:
-                    PlotModel = PlotBuilder.Heatmap(box);
+                    var heatBox = box;
+                    PlotModelFactory = () => PlotBuilder.Heatmap(heatBox);
                     Surface3D = null;
                     break;
                 case GraphMode.Surface3D:
-                    PlotModel = null;
+                    PlotModelFactory = null;
                     Surface3D = SurfaceBuilder.BuildSurface(box, boxX0, boxY0);
                     break;
             }

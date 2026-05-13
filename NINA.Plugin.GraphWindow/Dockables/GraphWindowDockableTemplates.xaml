@@ -4,7 +4,10 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:plots="clr-namespace:NINA.Plugin.GraphWindow.Plots"
     xmlns:views="clr-namespace:NINA.Plugin.GraphWindow.Views"
+    xmlns:conv="clr-namespace:NINA.Plugin.GraphWindow.Converters"
     xmlns:oxy="clr-namespace:OxyPlot.Wpf;assembly=OxyPlot.Wpf">
+
+    <conv:FuncInvokeConverter x:Key="FuncInvoke" />
 
     <!-- Mode-button style: highlight when the VM's Mode equals this button's tag. -->
     <Style x:Key="GW_ModeButton" TargetType="Button">
@@ -71,7 +74,10 @@
                      AvalonDock template churn (which can leave a stale view alive across
                      dock/float transitions and trigger an OxyPlot reattachment crash). -->
                 <Grid Grid.Column="2" Background="#101010">
-                    <oxy:PlotView Model="{Binding PlotModel}"
+                    <!-- Model is built lazily per-binding-evaluation via the factory
+                         converter so each PlotView gets its own PlotModel instance. -->
+                    <oxy:PlotView Model="{Binding PlotModelFactory,
+                                      Converter={StaticResource FuncInvoke}}"
                                   Background="Transparent" />
                     <Grid Visibility="{Binding Surface3D,
                                            Converter={StaticResource NullToVisibilityCollapsedConverter}}"
