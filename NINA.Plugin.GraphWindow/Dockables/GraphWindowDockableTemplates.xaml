@@ -66,14 +66,16 @@
                               HorizontalAlignment="Stretch"
                               Background="#404040" />
 
-                <!-- Right side: 2D plot OR 3D viewport, depending on Mode. -->
+                <!-- Right side: PlotView is always laid out; Surface3DView simply paints over
+                     it when in 3D mode. Keeping a single, always-visible PlotView avoids
+                     AvalonDock template churn (which can leave a stale view alive across
+                     dock/float transitions and trigger an OxyPlot reattachment crash). -->
                 <Grid Grid.Column="2" Background="#101010">
                     <oxy:PlotView Model="{Binding PlotModel}"
-                                  Background="Transparent"
-                                  Visibility="{Binding PlotModel,
-                                      Converter={StaticResource NullToVisibilityCollapsedConverter}}" />
+                                  Background="Transparent" />
                     <Grid Visibility="{Binding Surface3D,
-                                           Converter={StaticResource NullToVisibilityCollapsedConverter}}">
+                                           Converter={StaticResource NullToVisibilityCollapsedConverter}}"
+                          Background="#101010">
                         <views:Surface3DView SurfaceData="{Binding Surface3D}" />
                         <!-- Bottom-left HUD showing the cage's axis ranges. -->
                         <StackPanel HorizontalAlignment="Left"

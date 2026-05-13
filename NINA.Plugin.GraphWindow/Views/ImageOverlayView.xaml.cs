@@ -1,3 +1,4 @@
+using NINA.Core.Utility;
 using NINA.Plugin.GraphWindow.Dockables;
 using System;
 using System.ComponentModel;
@@ -137,7 +138,14 @@ namespace NINA.Plugin.GraphWindow.Views {
             if (Vm == null || ImageHost.Source == null) return;
             if (!TryDisplayToImage(dragStartDisplay, out var imgStart)) return;
             if (!TryDisplayToImage(endDisplay, out var imgEnd)) return;
-            Vm.SetRoi(imgStart.X, imgStart.Y, imgEnd.X, imgEnd.Y);
+            // Defend against any downstream exception (e.g. an OxyPlot reattachment race
+            // we couldn't catch deeper) so an inner failure can't propagate into the WPF
+            // input pipeline and crash the host.
+            try {
+                Vm.SetRoi(imgStart.X, imgStart.Y, imgEnd.X, imgEnd.Y);
+            } catch (Exception ex) {
+                Logger.Error(ex);
+            }
         }
 
         // ─── Mode-driven shape morphing ────────────────────────────────────────

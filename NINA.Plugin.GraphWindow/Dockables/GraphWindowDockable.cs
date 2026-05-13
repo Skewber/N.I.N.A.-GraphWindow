@@ -11,6 +11,7 @@ using System.ComponentModel.Composition;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace NINA.Plugin.GraphWindow.Dockables {
 
@@ -97,7 +98,22 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         private PlotModel plotModel;
         public PlotModel PlotModel {
             get => plotModel;
-            private set { plotModel = value; RaisePropertyChanged(); }
+            private set {
+                plotModel = value;
+                // The PropertyChanged invocation pushes synchronously through to the
+                // bound oxy:PlotView, which calls OxyPlot's PlotModel.AttachPlotView.
+                // OxyPlot throws if a different PlotView already owns the same model.
+                // That can happen when AvalonDock briefly keeps two visual trees alive
+                // for the same dockable (e.g., across a dock/float transition). The
+                // currently-visible PlotView still renders fine — swallow the conflict
+                // so it doesn't crash the host.
+                try {
+                    RaisePropertyChanged();
+                } catch (InvalidOperationException ex)
+                    when (ex.Message?.Contains("already in use") == true) {
+                    Logger.Debug("OxyPlot reattachment ignored: " + ex.Message);
+                }
+            }
         }
 
         private SurfacePackage surface3D;
@@ -139,7 +155,34 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             }
         }
 
+        private bool recomputeQueued;
         private void RecomputePlot() {
+            // Coalesce — many MouseMove events during an ROI drag would otherwise rebuild
+            // the OxyPlot model dozens of times per second. We queue at Background priority
+            // so the UI thread can drain other input first, and skip duplicate queues.
+            if (recomputeQueued) return;
+            recomputeQueued = true;
+            var dispatcher = Application.Current?.Dispatcher;
+            if (dispatcher == null) {
+                recomputeQueued = false;
+                SafeRecomputePlot();
+                return;
+            }
+            dispatcher.BeginInvoke(new Action(() => {
+                recomputeQueued = false;
+                SafeRecomputePlot();
+            }), DispatcherPriority.Background);
+        }
+
+        private void SafeRecomputePlot() {
+            try {
+                RecomputePlotCore();
+            } catch (Exception ex) {
+                Logger.Error(ex);
+            }
+        }
+
+        private void RecomputePlotCore() {
             if (!HasRoi || RenderedImage?.RawImageData?.Data?.FlatArray == null) {
                 PlotModel = null;
                 Surface3D = null;
