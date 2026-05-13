@@ -11,7 +11,6 @@ using System.ComponentModel.Composition;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
-using System.Windows.Media.Media3D;
 
 namespace NINA.Plugin.GraphWindow.Dockables {
 
@@ -92,8 +91,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         public void ClearRoi() {
             HasRoi = false;
             PlotModel = null;
-            Surface3DModel = null;
-            AxisRanges = null;
+            Surface3D = null;
         }
 
         private PlotModel plotModel;
@@ -102,17 +100,24 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             private set { plotModel = value; RaisePropertyChanged(); }
         }
 
-        private Model3D surface3DModel;
-        public Model3D Surface3DModel {
-            get => surface3DModel;
-            private set { surface3DModel = value; RaisePropertyChanged(); }
+        private SurfacePackage surface3D;
+        public SurfacePackage Surface3D {
+            get => surface3D;
+            private set {
+                surface3D = value;
+                RaisePropertyChanged();
+                RaisePropertyChanged(nameof(AxisRanges));
+            }
         }
 
-        private AxisRanges axisRanges;
-        public AxisRanges AxisRanges {
-            get => axisRanges;
-            private set { axisRanges = value; RaisePropertyChanged(); }
-        }
+        public AxisRanges AxisRanges => surface3D?.Ranges;
+
+        // Exposed so the image-overlay view can redraw the ROI shape (line ↔ box) in
+        // display space when the user switches graph mode.
+        public double RoiX0Image => roiX0;
+        public double RoiY0Image => roiY0;
+        public double RoiX1Image => roiX1;
+        public double RoiY1Image => roiY1;
 
         public ICommand SetModeCommand { get; }
 
@@ -137,7 +142,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         private void RecomputePlot() {
             if (!HasRoi || RenderedImage?.RawImageData?.Data?.FlatArray == null) {
                 PlotModel = null;
-                Surface3DModel = null;
+                Surface3D = null;
                 return;
             }
             var data = RenderedImage.RawImageData;
@@ -148,7 +153,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             if (Mode == GraphMode.Line) {
                 var profile = PixelSampler.LineProfile(flat, w, h, roiX0, roiY0, roiX1, roiY1);
                 PlotModel = PlotBuilder.Line(profile);
-                Surface3DModel = null;
+                Surface3D = null;
                 return;
             }
 
@@ -165,24 +170,19 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             switch (Mode) {
                 case GraphMode.RowMean:
                     PlotModel = PlotBuilder.RowMean(PixelSampler.RowMean(box));
-                    Surface3DModel = null;
-                    AxisRanges = null;
+                    Surface3D = null;
                     break;
                 case GraphMode.ColumnMean:
                     PlotModel = PlotBuilder.ColumnMean(PixelSampler.ColumnMean(box));
-                    Surface3DModel = null;
-                    AxisRanges = null;
+                    Surface3D = null;
                     break;
                 case GraphMode.Heatmap:
                     PlotModel = PlotBuilder.Heatmap(box);
-                    Surface3DModel = null;
-                    AxisRanges = null;
+                    Surface3D = null;
                     break;
                 case GraphMode.Surface3D:
                     PlotModel = null;
-                    var pkg = SurfaceBuilder.BuildSurface(box, boxX0, boxY0);
-                    Surface3DModel = pkg.Model;
-                    AxisRanges = pkg.Ranges;
+                    Surface3D = SurfaceBuilder.BuildSurface(box, boxX0, boxY0);
                     break;
             }
         }

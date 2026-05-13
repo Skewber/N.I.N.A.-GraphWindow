@@ -72,9 +72,9 @@
                                   Background="Transparent"
                                   Visibility="{Binding PlotModel,
                                       Converter={StaticResource NullToVisibilityCollapsedConverter}}" />
-                    <Grid Visibility="{Binding Surface3DModel,
+                    <Grid Visibility="{Binding Surface3D,
                                            Converter={StaticResource NullToVisibilityCollapsedConverter}}">
-                        <views:Surface3DView Model3D="{Binding Surface3DModel}" />
+                        <views:Surface3DView SurfaceData="{Binding Surface3D}" />
                         <!-- Bottom-left HUD showing the cage's axis ranges. -->
                         <StackPanel HorizontalAlignment="Left"
                                     VerticalAlignment="Bottom"

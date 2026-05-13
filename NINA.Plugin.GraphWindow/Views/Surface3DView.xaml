@@ -10,7 +10,8 @@
                     MouseLeftButtonDown="Viewport_MouseLeftButtonDown"
                     MouseMove="Viewport_MouseMove"
                     MouseLeftButtonUp="Viewport_MouseLeftButtonUp"
-                    MouseWheel="Viewport_MouseWheel">
+                    MouseWheel="Viewport_MouseWheel"
+                    SizeChanged="Viewport_SizeChanged">
             <Viewport3D.Camera>
                 <PerspectiveCamera x:Name="Camera"
                                    FieldOfView="45"
@@ -19,7 +20,7 @@
                                    UpDirection="0,1,0" />
             </Viewport3D.Camera>
 
-            <ModelVisual3D x:Name="LightsVisual">
+            <ModelVisual3D>
                 <ModelVisual3D.Content>
                     <Model3DGroup>
                         <AmbientLight Color="#404040" />
@@ -30,7 +31,11 @@
             </ModelVisual3D>
 
             <ModelVisual3D x:Name="MeshVisual" />
+            <ModelVisual3D x:Name="TicksVisual" />
         </Viewport3D>
+
+        <!-- 2-D overlay for tick number labels projected from 3D anchor points. -->
+        <Canvas x:Name="LabelCanvas" IsHitTestVisible="False" />
 
         <TextBlock HorizontalAlignment="Right"
                    VerticalAlignment="Bottom"
