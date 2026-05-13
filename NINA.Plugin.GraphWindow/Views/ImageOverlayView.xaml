@@ -2,22 +2,53 @@
     x:Class="NINA.Plugin.GraphWindow.Views.ImageOverlayView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    mc:Ignorable="d"
-    Background="#202020">
-    <Grid ClipToBounds="True">
-        <Image
-            x:Name="ImageHost"
-            Stretch="Uniform"
-            Source="{Binding DisplayImage}"
-            RenderOptions.BitmapScalingMode="HighQuality" />
-        <Canvas
-            x:Name="OverlayCanvas"
-            Background="Transparent"
-            MouseLeftButtonDown="OverlayCanvas_MouseLeftButtonDown"
-            MouseMove="OverlayCanvas_MouseMove"
-            MouseLeftButtonUp="OverlayCanvas_MouseLeftButtonUp"
-            Cursor="Cross" />
+    Background="#101010"
+    Focusable="True">
+    <!--
+      Outer Grid handles wheel-zoom, right-button pan and double-click reset.
+      Inner ContentGrid carries a MatrixTransform that scales/translates the image
+      and overlay canvas in lockstep. Mouse positions reported relative to
+      OverlayCanvas are already in the un-transformed local coordinate system,
+      so the existing display→image-pixel math keeps working unchanged.
+    -->
+    <Grid x:Name="Root"
+          Background="Transparent"
+          ClipToBounds="True"
+          MouseWheel="Root_MouseWheel"
+          MouseRightButtonDown="Root_MouseRightButtonDown"
+          MouseRightButtonUp="Root_MouseRightButtonUp"
+          MouseMove="Root_MouseMove">
+        <Grid x:Name="ContentGrid"
+              RenderTransformOrigin="0,0">
+            <Grid.RenderTransform>
+                <MatrixTransform x:Name="ContentTransform" />
+            </Grid.RenderTransform>
+            <Image
+                x:Name="ImageHost"
+                Stretch="Uniform"
+                Source="{Binding DisplayImage}"
+                RenderOptions.BitmapScalingMode="HighQuality" />
+            <Canvas
+                x:Name="OverlayCanvas"
+                Background="Transparent"
+                MouseLeftButtonDown="OverlayCanvas_MouseLeftButtonDown"
+                MouseMove="OverlayCanvas_MouseMove"
+                MouseLeftButtonUp="OverlayCanvas_MouseLeftButtonUp"
+                Cursor="Cross" />
+        </Grid>
+        <Button HorizontalAlignment="Right"
+                VerticalAlignment="Top"
+                Margin="0,4,4,0"
+                Padding="6,2"
+                Content="Fit"
+                ToolTip="Reset zoom and pan"
+                Click="ResetButton_Click" />
+        <TextBlock HorizontalAlignment="Right"
+                   VerticalAlignment="Bottom"
+                   Margin="6"
+                   Foreground="White"
+                   Opacity="0.5"
+                   FontSize="10"
+                   Text="L-drag: select · wheel: zoom · R-drag: pan" />
     </Grid>
 </UserControl>

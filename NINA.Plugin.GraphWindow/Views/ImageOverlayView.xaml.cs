@@ -1,5 +1,4 @@
 using NINA.Plugin.GraphWindow.Dockables;
-using NINA.Plugin.GraphWindow.Plots;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -13,11 +12,16 @@ namespace NINA.Plugin.GraphWindow.Views {
         private Point dragStartDisplay;
         private Shape activeShape;
 
+        private bool panning;
+        private Point panLastOuter;
+
         public ImageOverlayView() {
             InitializeComponent();
         }
 
         private GraphWindowDockable Vm => DataContext as GraphWindowDockable;
+
+        // ─── ROI selection (left button) ───────────────────────────────────────
 
         private void OverlayCanvas_MouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
             if (Vm == null || ImageHost.Source == null) return;
@@ -86,7 +90,8 @@ namespace NINA.Plugin.GraphWindow.Views {
         }
 
         // Map a point in OverlayCanvas display coordinates to source-image pixel
-        // coordinates, accounting for Uniform stretch letterboxing.
+        // coordinates, accounting for Uniform stretch letterboxing. Independent of the
+        // outer RenderTransform: OverlayCanvas-local coords are already pre-transform.
         private bool TryDisplayToImage(Point display, out Point image) {
             image = default;
             if (ImageHost.Source is not System.Windows.Media.Imaging.BitmapSource bmp) return false;
@@ -104,11 +109,55 @@ namespace NINA.Plugin.GraphWindow.Views {
 
             double x = (display.X - offsetX) / scale;
             double y = (display.Y - offsetY) / scale;
-            // Clamp into image bounds.
             x = System.Math.Max(0, System.Math.Min(pixW - 1, x));
             y = System.Math.Max(0, System.Math.Min(pixH - 1, y));
             image = new Point(x, y);
             return true;
+        }
+
+        // ─── Zoom + pan + reset ────────────────────────────────────────────────
+
+        private void Root_MouseWheel(object sender, MouseWheelEventArgs e) {
+            // Zoom around the cursor: prepend a scale-at-center to keep the point
+            // under the mouse stationary on the screen.
+            var local = e.GetPosition(ContentGrid);
+            double factor = e.Delta > 0 ? 1.2 : 1.0 / 1.2;
+            var m = ContentTransform.Matrix;
+            m.ScaleAtPrepend(factor, factor, local.X, local.Y);
+            // Clamp combined scale to a sensible range; M11 is the X scale factor.
+            if (m.M11 < 1.0) m = Matrix.Identity;
+            else if (m.M11 > 40.0) return;
+            ContentTransform.Matrix = m;
+            e.Handled = true;
+        }
+
+        private void Root_MouseRightButtonDown(object sender, MouseButtonEventArgs e) {
+            panning = true;
+            panLastOuter = e.GetPosition(Root);
+            Root.CaptureMouse();
+            e.Handled = true;
+        }
+
+        private void Root_MouseRightButtonUp(object sender, MouseButtonEventArgs e) {
+            if (!panning) return;
+            panning = false;
+            Root.ReleaseMouseCapture();
+            e.Handled = true;
+        }
+
+        private void Root_MouseMove(object sender, MouseEventArgs e) {
+            if (!panning) return;
+            var p = e.GetPosition(Root);
+            var dx = p.X - panLastOuter.X;
+            var dy = p.Y - panLastOuter.Y;
+            panLastOuter = p;
+            var m = ContentTransform.Matrix;
+            m.Translate(dx, dy);
+            ContentTransform.Matrix = m;
+        }
+
+        private void ResetButton_Click(object sender, RoutedEventArgs e) {
+            ContentTransform.Matrix = Matrix.Identity;
         }
     }
 }

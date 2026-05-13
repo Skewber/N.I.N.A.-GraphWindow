@@ -67,16 +67,55 @@
                               Background="#404040" />
 
                 <!-- Right side: 2D plot OR 3D viewport, depending on Mode. -->
-                <Grid Grid.Column="2">
+                <Grid Grid.Column="2" Background="#101010">
                     <oxy:PlotView Model="{Binding PlotModel}"
+                                  Background="Transparent"
                                   Visibility="{Binding PlotModel,
                                       Converter={StaticResource NullToVisibilityCollapsedConverter}}" />
-                    <views:Surface3DView Model3D="{Binding Surface3DModel}"
-                                         Visibility="{Binding Surface3DModel,
-                                             Converter={StaticResource NullToVisibilityCollapsedConverter}}" />
+                    <Grid Visibility="{Binding Surface3DModel,
+                                           Converter={StaticResource NullToVisibilityCollapsedConverter}}">
+                        <views:Surface3DView Model3D="{Binding Surface3DModel}" />
+                        <!-- Bottom-left HUD showing the cage's axis ranges. -->
+                        <StackPanel HorizontalAlignment="Left"
+                                    VerticalAlignment="Bottom"
+                                    Margin="8"
+                                    Background="#80101010">
+                            <TextBlock Foreground="#C8C8C8"
+                                       FontFamily="Consolas"
+                                       FontSize="11"
+                                       Padding="6,2">
+                                <Run Text="X:" />
+                                <Run Text="{Binding AxisRanges.XMin, StringFormat=F0, FallbackValue=-}" />
+                                <Run Text=" – " />
+                                <Run Text="{Binding AxisRanges.XMax, StringFormat=F0, FallbackValue=-}" />
+                                <Run Text=" (col)" />
+                            </TextBlock>
+                            <TextBlock Foreground="#C8C8C8"
+                                       FontFamily="Consolas"
+                                       FontSize="11"
+                                       Padding="6,2">
+                                <Run Text="Y:" />
+                                <Run Text="{Binding AxisRanges.YMin, StringFormat=F0, FallbackValue=-}" />
+                                <Run Text=" – " />
+                                <Run Text="{Binding AxisRanges.YMax, StringFormat=F0, FallbackValue=-}" />
+                                <Run Text=" (row)" />
+                            </TextBlock>
+                            <TextBlock Foreground="#FFC107"
+                                       FontFamily="Consolas"
+                                       FontSize="11"
+                                       Padding="6,2">
+                                <Run Text="Z:" />
+                                <Run Text="{Binding AxisRanges.ZMin, StringFormat=F0, FallbackValue=-}" />
+                                <Run Text=" – " />
+                                <Run Text="{Binding AxisRanges.ZMax, StringFormat=F0, FallbackValue=-}" />
+                                <Run Text=" (ADU)" />
+                            </TextBlock>
+                        </StackPanel>
+                    </Grid>
                     <TextBlock HorizontalAlignment="Center"
                                VerticalAlignment="Center"
                                Opacity="0.5"
+                               Foreground="#C8C8C8"
                                Text="Drag a line or box on the image to see the graph."
                                Visibility="{Binding HasRoi,
                                    Converter={StaticResource InverseBooleanToVisibilityCollapsedConverter}}" />

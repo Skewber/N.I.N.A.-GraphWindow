@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dir D:\\\\Documents\\\\programming\\\\nina_plugin)",
+      "WebFetch(domain:github.com)",
+      "PowerShell(git clone https://github.com/isbeorn/nina.plugin.template.git template-ref 2>&1)",
+      "PowerShell(Get-ChildItem -Recurse -File template-ref\\\\NINA.Plugin.Template | Where-Object { $_.Extension -in '.cs','.xaml','.csproj','.config' } | Select-Object FullName)",
+      "WebFetch(domain:nighttime-imaging.eu)",
+      "Bash(gh search *)",
+      "PowerShell([guid]::NewGuid\\(\\).ToString\\(\\))",
+      "PowerShell(Get-ChildItem \"$env:USERPROFILE\\\\.nuget\\\\packages\\\\helixtoolkit.wpf\\\\2.25.0\\\\lib\" -Recurse | Select-Object FullName, Length)",
+      "Bash(curl -s \"https://api.nuget.org/v3-flatcontainer/helixtoolkit.wpf/2.27.3/helixtoolkit.wpf.nuspec\")"
+    ]
+  }
+}

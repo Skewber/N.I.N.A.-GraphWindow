@@ -93,6 +93,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             HasRoi = false;
             PlotModel = null;
             Surface3DModel = null;
+            AxisRanges = null;
         }
 
         private PlotModel plotModel;
@@ -105,6 +106,12 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         public Model3D Surface3DModel {
             get => surface3DModel;
             private set { surface3DModel = value; RaisePropertyChanged(); }
+        }
+
+        private AxisRanges axisRanges;
+        public AxisRanges AxisRanges {
+            get => axisRanges;
+            private set { axisRanges = value; RaisePropertyChanged(); }
         }
 
         public ICommand SetModeCommand { get; }
@@ -145,26 +152,37 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                 return;
             }
 
-            var box = PixelSampler.BoxRegion(flat, w, h,
-                (int)Math.Round(roiX0), (int)Math.Round(roiY0),
-                (int)Math.Round(roiX1), (int)Math.Round(roiY1));
+            int x0 = (int)Math.Round(roiX0);
+            int y0 = (int)Math.Round(roiY0);
+            int x1 = (int)Math.Round(roiX1);
+            int y1 = (int)Math.Round(roiY1);
+            var box = PixelSampler.BoxRegion(flat, w, h, x0, y0, x1, y1);
+            // The box pixel sampler normalised the corners; use the same normalisation for
+            // the 3D axis offsets so the labels show actual image coordinates.
+            int boxX0 = Math.Min(x0, x1);
+            int boxY0 = Math.Min(y0, y1);
 
             switch (Mode) {
                 case GraphMode.RowMean:
                     PlotModel = PlotBuilder.RowMean(PixelSampler.RowMean(box));
                     Surface3DModel = null;
+                    AxisRanges = null;
                     break;
                 case GraphMode.ColumnMean:
                     PlotModel = PlotBuilder.ColumnMean(PixelSampler.ColumnMean(box));
                     Surface3DModel = null;
+                    AxisRanges = null;
                     break;
                 case GraphMode.Heatmap:
                     PlotModel = PlotBuilder.Heatmap(box);
                     Surface3DModel = null;
+                    AxisRanges = null;
                     break;
                 case GraphMode.Surface3D:
                     PlotModel = null;
-                    Surface3DModel = SurfaceBuilder.BuildSurface(box);
+                    var pkg = SurfaceBuilder.BuildSurface(box, boxX0, boxY0);
+                    Surface3DModel = pkg.Model;
+                    AxisRanges = pkg.Ranges;
                     break;
             }
         }
