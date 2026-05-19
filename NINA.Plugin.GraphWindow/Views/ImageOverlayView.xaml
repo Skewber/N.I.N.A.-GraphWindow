@@ -34,6 +34,7 @@
                 MouseLeftButtonDown="OverlayCanvas_MouseLeftButtonDown"
                 MouseMove="OverlayCanvas_MouseMove"
                 MouseLeftButtonUp="OverlayCanvas_MouseLeftButtonUp"
+                SizeChanged="OverlayCanvas_SizeChanged"
                 Cursor="Cross" />
         </Grid>
         <Button HorizontalAlignment="Right"

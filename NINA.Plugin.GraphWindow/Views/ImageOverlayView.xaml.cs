@@ -71,6 +71,14 @@ namespace NINA.Plugin.GraphWindow.Views {
             ApplyRoi(e.GetPosition(OverlayCanvas));
         }
 
+        private void OverlayCanvas_SizeChanged(object sender, SizeChangedEventArgs e) {
+            // The shape is in canvas display-pixel coords, but the ROI in the VM is in
+            // image-pixel coords. When the panel is resized (eg. dragging the splitter
+            // between image and plot), re-project the ROI back to display space so the
+            // overlay keeps tracking the pixels it was originally drawn around.
+            RedrawShapeForCurrentMode();
+        }
+
         private Line NewLine(Point p) {
             double s = CurrentScale();
             var l = new Line {
