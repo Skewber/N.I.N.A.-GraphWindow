@@ -2,19 +2,11 @@
     x:Class="NINA.Plugin.GraphWindow.Dockables.GraphWindowDockableTemplates"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:plots="clr-namespace:NINA.Plugin.GraphWindow.Plots"
     xmlns:views="clr-namespace:NINA.Plugin.GraphWindow.Views"
     xmlns:conv="clr-namespace:NINA.Plugin.GraphWindow.Converters"
     xmlns:oxy="clr-namespace:OxyPlot.Wpf;assembly=OxyPlot.Wpf">
 
     <conv:FuncInvokeConverter x:Key="FuncInvoke" />
-
-    <!-- Mode-button style: highlight when the VM's Mode equals this button's tag. -->
-    <Style x:Key="GW_ModeButton" TargetType="Button">
-        <Setter Property="Margin" Value="2,0" />
-        <Setter Property="Padding" Value="8,2" />
-        <Setter Property="MinWidth" Value="60" />
-    </Style>
 
     <!-- The dockable DataTemplate. Key follows N.I.N.A.'s convention:
          "<fully-qualified-vm>_Dockable". -->
@@ -25,33 +17,36 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- Toolbar with mode buttons -->
+            <!-- Toolbar: plot-type ComboBox + (conditional) collapse method + sigma clipping. -->
             <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="5">
-                <TextBlock Text="Mode:" VerticalAlignment="Center" Margin="0,0,8,0" />
-                <Button Style="{StaticResource GW_ModeButton}"
-                        Content="Line"
-                        Command="{Binding SetModeCommand}"
-                        CommandParameter="{x:Static plots:GraphMode.Line}" />
-                <Button Style="{StaticResource GW_ModeButton}"
-                        Content="Row mean"
-                        Command="{Binding SetModeCommand}"
-                        CommandParameter="{x:Static plots:GraphMode.RowMean}" />
-                <Button Style="{StaticResource GW_ModeButton}"
-                        Content="Col mean"
-                        Command="{Binding SetModeCommand}"
-                        CommandParameter="{x:Static plots:GraphMode.ColumnMean}" />
-                <Button Style="{StaticResource GW_ModeButton}"
-                        Content="Heatmap"
-                        Command="{Binding SetModeCommand}"
-                        CommandParameter="{x:Static plots:GraphMode.Heatmap}" />
-                <Button Style="{StaticResource GW_ModeButton}"
-                        Content="3D surface"
-                        Command="{Binding SetModeCommand}"
-                        CommandParameter="{x:Static plots:GraphMode.Surface3D}" />
-                <TextBlock Margin="16,0,0,0"
-                           VerticalAlignment="Center"
-                           Opacity="0.7"
-                           Text="{Binding Mode, StringFormat='current: {0}'}" />
+                <TextBlock Text="Plot type:" VerticalAlignment="Center" Margin="0,0,8,0" />
+                <ComboBox ItemsSource="{Binding AllModes}"
+                          DisplayMemberPath="Name"
+                          SelectedValuePath="Value"
+                          SelectedValue="{Binding Mode}"
+                          MinWidth="130" />
+
+                <StackPanel Orientation="Horizontal"
+                            Visibility="{Binding IsCollapseMode,
+                                Converter={StaticResource VisibilityConverter}}">
+                    <TextBlock Text="Method:" VerticalAlignment="Center" Margin="16,0,8,0" />
+                    <ComboBox ItemsSource="{Binding AllCollapseMethods}"
+                              DisplayMemberPath="Name"
+                              SelectedValuePath="Value"
+                              SelectedValue="{Binding CollapseMethod}"
+                              MinWidth="100" />
+
+                    <CheckBox Content="Sigma clip"
+                              IsChecked="{Binding UseSigmaClipping}"
+                              VerticalAlignment="Center"
+                              Margin="16,0,4,0" />
+                    <TextBox Text="{Binding SigmaClipValue, StringFormat=F2,
+                                 UpdateSourceTrigger=LostFocus, Mode=TwoWay}"
+                             IsEnabled="{Binding UseSigmaClipping}"
+                             MinWidth="44"
+                             VerticalAlignment="Center" />
+                    <TextBlock Text="σ" VerticalAlignment="Center" Margin="2,0,0,0" />
+                </StackPanel>
             </StackPanel>
 
             <!-- Main area: image+overlay on the left, plot/3D on the right. -->

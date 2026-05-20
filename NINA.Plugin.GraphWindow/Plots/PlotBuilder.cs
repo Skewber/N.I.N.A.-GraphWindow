@@ -20,14 +20,16 @@ namespace NINA.Plugin.GraphWindow.Plots {
             return model;
         }
 
-        public static PlotModel RowMean(double[] values) {
-            var model = NewBaseModel("Row mean (box)", "Row (Y)", "Mean pixel value");
+        public static PlotModel RowProfile(double[] values, string methodLabel) {
+            var model = NewBaseModel($"Row {methodLabel.ToLowerInvariant()} (box)",
+                                     "Row (Y)", methodLabel);
             model.Series.Add(NewLineSeries(values));
             return model;
         }
 
-        public static PlotModel ColumnMean(double[] values) {
-            var model = NewBaseModel("Column mean (box)", "Column (X)", "Mean pixel value");
+        public static PlotModel ColumnProfile(double[] values, string methodLabel) {
+            var model = NewBaseModel($"Column {methodLabel.ToLowerInvariant()} (box)",
+                                     "Column (X)", methodLabel);
             model.Series.Add(NewLineSeries(values));
             return model;
         }

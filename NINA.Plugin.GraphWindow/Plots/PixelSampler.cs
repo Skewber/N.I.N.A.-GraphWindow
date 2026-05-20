@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace NINA.Plugin.GraphWindow.Plots {
 
@@ -37,28 +39,96 @@ namespace NINA.Plugin.GraphWindow.Plots {
             return region;
         }
 
-        public static double[] RowMean(ushort[,] box) {
+        /// Collapse a box along the column axis (one output per row). Each row's pixels
+        /// are optionally sigma-clipped before the chosen aggregate is applied.
+        public static double[] CollapseRows(ushort[,] box, CollapseMethod method,
+                                            bool useSigmaClipping, double sigma) {
             int bh = box.GetLength(0);
             int bw = box.GetLength(1);
-            var means = new double[bh];
+            var result = new double[bh];
+            var row = new double[bw];
             for (int y = 0; y < bh; y++) {
-                double s = 0;
-                for (int x = 0; x < bw; x++) s += box[y, x];
-                means[y] = s / bw;
+                for (int x = 0; x < bw; x++) row[x] = box[y, x];
+                result[y] = AggregateWithOptionalClip(row, method, useSigmaClipping, sigma);
             }
-            return means;
+            return result;
         }
 
-        public static double[] ColumnMean(ushort[,] box) {
+        /// Collapse a box along the row axis (one output per column).
+        public static double[] CollapseColumns(ushort[,] box, CollapseMethod method,
+                                               bool useSigmaClipping, double sigma) {
             int bh = box.GetLength(0);
             int bw = box.GetLength(1);
-            var means = new double[bw];
+            var result = new double[bw];
+            var col = new double[bh];
             for (int x = 0; x < bw; x++) {
-                double s = 0;
-                for (int y = 0; y < bh; y++) s += box[y, x];
-                means[x] = s / bh;
+                for (int y = 0; y < bh; y++) col[y] = box[y, x];
+                result[x] = AggregateWithOptionalClip(col, method, useSigmaClipping, sigma);
             }
-            return means;
+            return result;
+        }
+
+        // Legacy wrappers; still used by anyone that wants the plain mean.
+        public static double[] RowMean(ushort[,] box) =>
+            CollapseRows(box, CollapseMethod.Mean, false, 0);
+
+        public static double[] ColumnMean(ushort[,] box) =>
+            CollapseColumns(box, CollapseMethod.Mean, false, 0);
+
+        private static double AggregateWithOptionalClip(double[] values, CollapseMethod method,
+                                                        bool useSigmaClipping, double sigma) {
+            if (values.Length == 0) return 0;
+            IList<double> sample = useSigmaClipping && sigma > 0
+                ? SigmaClip(values, sigma)
+                : values;
+            return Aggregate(sample, method);
+        }
+
+        private static double Aggregate(IList<double> values, CollapseMethod method) {
+            if (values.Count == 0) return 0;
+            switch (method) {
+                case CollapseMethod.Mean: return values.Average();
+                case CollapseMethod.Median: return Median(values);
+                case CollapseMethod.StdDeviation: return Std(values);
+                case CollapseMethod.Max: return values.Max();
+                case CollapseMethod.Min: return values.Min();
+                default: return values.Average();
+            }
+        }
+
+        private static double Median(IList<double> values) {
+            var sorted = values.OrderBy(v => v).ToArray();
+            int n = sorted.Length;
+            return n % 2 == 0 ? (sorted[n / 2 - 1] + sorted[n / 2]) / 2.0 : sorted[n / 2];
+        }
+
+        private static double Std(IList<double> values) {
+            if (values.Count < 2) return 0;
+            double mean = values.Average();
+            double sumSq = 0;
+            foreach (var v in values) {
+                double d = v - mean;
+                sumSq += d * d;
+            }
+            return Math.Sqrt(sumSq / values.Count);
+        }
+
+        // Iterative sigma clipping: re-compute mean and std on the surviving set until
+        // no further values are rejected (or after a small iteration cap). Returns the
+        // unclipped input if std collapses to zero — nothing useful to clip.
+        private static double[] SigmaClip(double[] values, double sigma, int maxIters = 8) {
+            if (values.Length == 0) return values;
+            var keep = new List<double>(values);
+            for (int iter = 0; iter < maxIters; iter++) {
+                double mean = keep.Average();
+                double std = Std(keep);
+                if (std < 1e-9) break;
+                int before = keep.Count;
+                keep = keep.Where(v => Math.Abs(v - mean) <= sigma * std).ToList();
+                if (keep.Count == before) break;
+                if (keep.Count == 0) return Array.Empty<double>();
+            }
+            return keep.ToArray();
         }
 
         private static double SampleSafe(ushort[] flat, int width, int height, int x, int y) {

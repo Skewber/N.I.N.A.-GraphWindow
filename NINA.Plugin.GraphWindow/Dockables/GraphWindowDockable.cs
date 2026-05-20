@@ -6,6 +6,7 @@ using NINA.Equipment.Interfaces.ViewModel;
 using NINA.WPF.Base.ViewModel;
 using OxyPlot;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.Composition;
 using System.Windows;
@@ -36,8 +37,28 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                 if (p is GraphMode m) Mode = m;
             });
 
+            // Items for the toolbar dropdowns. Built once; the user-facing labels live
+            // here so the XAML stays free of hard-coded strings.
+            AllModes = new List<NamedItem<GraphMode>> {
+                new("Line profile",   GraphMode.Line),
+                new("Row profile",    GraphMode.RowCollapse),
+                new("Column profile", GraphMode.ColumnCollapse),
+                new("Heatmap",        GraphMode.Heatmap),
+                new("3D surface",     GraphMode.Surface3D),
+            };
+            AllCollapseMethods = new List<NamedItem<CollapseMethod>> {
+                new("Mean",    CollapseMethod.Mean),
+                new("Median",  CollapseMethod.Median),
+                new("Std dev", CollapseMethod.StdDeviation),
+                new("Max",     CollapseMethod.Max),
+                new("Min",     CollapseMethod.Min),
+            };
+
             Mode = GraphMode.Line;
         }
+
+        public IReadOnlyList<NamedItem<GraphMode>> AllModes { get; }
+        public IReadOnlyList<NamedItem<CollapseMethod>> AllCollapseMethods { get; }
 
         // DockableVM has no Dispose; nothing to override. Provided so the host can call
         // this if it ever holds a typed reference, and to unhook our event subscription.
@@ -68,12 +89,47 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                 RaisePropertyChanged();
                 RaisePropertyChanged(nameof(IsLineMode));
                 RaisePropertyChanged(nameof(IsBoxMode));
+                RaisePropertyChanged(nameof(IsCollapseMode));
                 RecomputePlot();
             }
         }
 
         public bool IsLineMode => Mode == GraphMode.Line;
         public bool IsBoxMode => Mode.IsBox();
+        public bool IsCollapseMode => Mode.IsCollapse();
+
+        private CollapseMethod collapseMethod = CollapseMethod.Mean;
+        public CollapseMethod CollapseMethod {
+            get => collapseMethod;
+            set {
+                if (collapseMethod == value) return;
+                collapseMethod = value;
+                RaisePropertyChanged();
+                RecomputePlot();
+            }
+        }
+
+        private bool useSigmaClipping;
+        public bool UseSigmaClipping {
+            get => useSigmaClipping;
+            set {
+                if (useSigmaClipping == value) return;
+                useSigmaClipping = value;
+                RaisePropertyChanged();
+                RecomputePlot();
+            }
+        }
+
+        private double sigmaClipValue = 3.0;
+        public double SigmaClipValue {
+            get => sigmaClipValue;
+            set {
+                if (sigmaClipValue == value) return;
+                sigmaClipValue = value;
+                RaisePropertyChanged();
+                if (useSigmaClipping) RecomputePlot();
+            }
+        }
 
         // ROI coordinates are in *image pixel* space; the view translates from display space.
         private double roiX0, roiY0, roiX1, roiY1;
@@ -201,16 +257,20 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             int boxY0 = Math.Min(y0, y1);
 
             switch (Mode) {
-                case GraphMode.RowMean:
-                    var rowMeans = PixelSampler.RowMean(box);
-                    PlotModelFactory = () => PlotBuilder.RowMean(rowMeans);
+                case GraphMode.RowCollapse: {
+                    var values = PixelSampler.CollapseRows(box, CollapseMethod, UseSigmaClipping, SigmaClipValue);
+                    var label = MethodLabel(CollapseMethod, UseSigmaClipping, SigmaClipValue);
+                    PlotModelFactory = () => PlotBuilder.RowProfile(values, label);
                     Surface3D = null;
                     break;
-                case GraphMode.ColumnMean:
-                    var colMeans = PixelSampler.ColumnMean(box);
-                    PlotModelFactory = () => PlotBuilder.ColumnMean(colMeans);
+                }
+                case GraphMode.ColumnCollapse: {
+                    var values = PixelSampler.CollapseColumns(box, CollapseMethod, UseSigmaClipping, SigmaClipValue);
+                    var label = MethodLabel(CollapseMethod, UseSigmaClipping, SigmaClipValue);
+                    PlotModelFactory = () => PlotBuilder.ColumnProfile(values, label);
                     Surface3D = null;
                     break;
+                }
                 case GraphMode.Heatmap:
                     var heatBox = box;
                     PlotModelFactory = () => PlotBuilder.Heatmap(heatBox);
@@ -221,6 +281,18 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                     Surface3D = SurfaceBuilder.BuildSurface(box, boxX0, boxY0);
                     break;
             }
+        }
+
+        private static string MethodLabel(CollapseMethod m, bool clip, double sigma) {
+            string baseLabel = m switch {
+                CollapseMethod.Mean => "Mean",
+                CollapseMethod.Median => "Median",
+                CollapseMethod.StdDeviation => "Std deviation",
+                CollapseMethod.Max => "Max",
+                CollapseMethod.Min => "Min",
+                _ => "Mean"
+            };
+            return clip && sigma > 0 ? $"{baseLabel} (σ-clip {sigma:0.##})" : baseLabel;
         }
     }
 }
