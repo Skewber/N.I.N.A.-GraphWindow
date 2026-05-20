@@ -51,14 +51,18 @@
                      plot-type switches (the collapse-only controls below appear after
                      it, rather than between it and the plot-type dropdown). Bound to
                      the persisted plugin setting so changes also reflect on the
-                     Options page and survive restarts. -->
-                <CheckBox Content="Show fit"
-                          ToolTip="Overlay the configured fit function (Gaussian / Moffat / polynomial) on the profile. Configure the function on the plugin Options page."
-                          IsChecked="{Binding Settings.ShowFitOverlay}"
-                          VerticalAlignment="Center"
-                          Margin="16,0,0,0"
-                          Visibility="{Binding IsFitMode,
-                              Converter={StaticResource VisibilityConverter}}" />
+                     Options page and survive restarts. The explicit TextBlock label
+                     matches the "Plot type:" / "Method:" convention rather than
+                     relying on CheckBox.Content, which doesn't render visibly under
+                     all NINA themes. -->
+                <StackPanel Orientation="Horizontal"
+                            Visibility="{Binding IsFitMode,
+                                Converter={StaticResource VisibilityConverter}}">
+                    <TextBlock Text="Show fit:" VerticalAlignment="Center" Margin="16,0,6,0" />
+                    <CheckBox IsChecked="{Binding Settings.ShowFitOverlay}"
+                              ToolTip="Overlay the configured fit function (Gaussian / Moffat / polynomial) on the profile. Configure the function on the plugin Options page."
+                              VerticalAlignment="Center" />
+                </StackPanel>
 
                 <StackPanel Orientation="Horizontal"
                             Visibility="{Binding IsCollapseMode,
@@ -70,10 +74,11 @@
                               SelectedValue="{Binding CollapseMethod}"
                               MinWidth="100" />
 
-                    <CheckBox Content="Sigma clip"
-                              IsChecked="{Binding UseSigmaClipping}"
+                    <TextBlock Text="Sigma clip:" VerticalAlignment="Center" Margin="16,0,6,0" />
+                    <CheckBox IsChecked="{Binding UseSigmaClipping}"
+                              ToolTip="Reject pixels more than N·σ from the mean before applying the collapse method. Useful for ignoring cosmic rays / hot pixels."
                               VerticalAlignment="Center"
-                              Margin="16,0,4,0" />
+                              Margin="0,0,6,0" />
                     <TextBox Text="{Binding SigmaClipValue, StringFormat=F2,
                                  UpdateSourceTrigger=LostFocus, Mode=TwoWay}"
                              IsEnabled="{Binding UseSigmaClipping}"
