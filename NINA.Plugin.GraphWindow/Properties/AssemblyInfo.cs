@@ -23,7 +23,7 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyMetadata("Tags", "image-analysis,profile,graph,maximdl")]
 [assembly: AssemblyMetadata("ChangelogURL", "https://github.com/Jeremia/nina.plugin.graphwindow/blob/main/CHANGELOG.md")]
 
-[assembly: AssemblyMetadata("FeaturedImageURL", "")]
+[assembly: AssemblyMetadata("FeaturedImageURL", "https://raw.githubusercontent.com/Jeremia/nina.plugin.graphwindow/main/assets/icon.png")]
 [assembly: AssemblyMetadata("ScreenshotURL", "")]
 [assembly: AssemblyMetadata("AltScreenshotURL", "")]
 [assembly: AssemblyMetadata("LongDescription", @"Recreates the MaximDL Graph Window inside N.I.N.A.

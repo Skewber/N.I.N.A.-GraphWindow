@@ -8,6 +8,30 @@
 
     <conv:FuncInvokeConverter x:Key="FuncInvoke" />
 
+    <!-- Dockable header icon: a small image-plot silhouette — a framed image with a
+         Gaussian curve cutting across it. Mirrors the "drag a line, see the profile"
+         interaction so the dockable is recognisable in the docking-bar tab list.
+         Drawn in a ~24×24 viewbox; NINA scales it to whatever the header expects. -->
+    <GeometryGroup x:Key="GraphWindowIconGeometry" FillRule="Nonzero">
+        <!-- Outer image frame. -->
+        <RectangleGeometry Rect="1,3 22,18" />
+        <!-- Inner hole so the frame is a 1.5-px-thick border. -->
+        <RectangleGeometry Rect="2.5,4.5 19,15" />
+        <!-- A few subtle grid lines inside the frame (vertical). -->
+        <RectangleGeometry Rect="8,4.5 0.5,15" />
+        <RectangleGeometry Rect="15.5,4.5 0.5,15" />
+        <!-- Grid lines (horizontal). -->
+        <RectangleGeometry Rect="2.5,9 19,0.5" />
+        <RectangleGeometry Rect="2.5,14.5 19,0.5" />
+        <!-- Gaussian-like profile curve, filled as a thin band. -->
+        <PathGeometry Figures="M 2.5,18.2
+                               C 5.5,18 7,17.6 9,15.5
+                               C 10.3,13.9 11.2,9 12,7
+                               C 12.8,9 13.7,13.9 15,15.5
+                               C 17,17.6 18.5,18 21.5,18.2
+                               L 21.5,19 L 2.5,19 Z" />
+    </GeometryGroup>
+
     <!-- The dockable DataTemplate. Key follows N.I.N.A.'s convention:
          "<fully-qualified-vm>_Dockable". -->
     <DataTemplate x:Key="NINA.Plugin.GraphWindow.Dockables.GraphWindowDockable_Dockable">
@@ -47,6 +71,16 @@
                              VerticalAlignment="Center" />
                     <TextBlock Text="σ" VerticalAlignment="Center" Margin="2,0,0,0" />
                 </StackPanel>
+
+                <!-- Curve-fit toggle. Visible for all three 1-D profile modes; bound to
+                     the persisted plugin setting so changes also reflect on the Options
+                     page and survive restarts. -->
+                <CheckBox Content="Fit overlay"
+                          IsChecked="{Binding Settings.ShowFitOverlay}"
+                          VerticalAlignment="Center"
+                          Margin="16,0,0,0"
+                          Visibility="{Binding IsFitMode,
+                              Converter={StaticResource VisibilityConverter}}" />
             </StackPanel>
 
             <!-- Main area: image+overlay on the left, plot/3D on the right. -->

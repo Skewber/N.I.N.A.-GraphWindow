@@ -13,6 +13,7 @@ using System.ComponentModel.Composition;
 using System.Linq;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
@@ -29,6 +30,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             this.imageControlVM = imageControlVM;
             Title = "Graph Window";
             CanClose = true;
+            ImageGeometry = LoadHeaderIcon();
 
             // Hook into the main image control: when a new image is displayed,
             // refresh our overlay surface and raw-data reference.
@@ -65,6 +67,30 @@ namespace NINA.Plugin.GraphWindow.Dockables {
 
         public IReadOnlyList<NamedItem<GraphMode>> AllModes { get; }
         public IReadOnlyList<NamedItem<CollapseMethod>> AllCollapseMethods { get; }
+
+        // Exposed so the toolbar's "Fit" checkbox can two-way bind to the persisted
+        // setting without the dockable needing its own duplicate property.
+        public GraphWindowSettings Settings => GraphWindowSettings.Instance;
+
+        // Pulls the GeometryGroup defined in GraphWindowDockableTemplates.xaml and
+        // freezes it so DockableVM's ImageGeometry property is safe to share across
+        // threads/visual trees.
+        private static GeometryGroup LoadHeaderIcon() {
+            try {
+                var dict = new ResourceDictionary {
+                    Source = new Uri(
+                        "NINA.Plugin.GraphWindow;component/Dockables/GraphWindowDockableTemplates.xaml",
+                        UriKind.RelativeOrAbsolute)
+                };
+                if (dict["GraphWindowIconGeometry"] is GeometryGroup g) {
+                    if (g.CanFreeze) g.Freeze();
+                    return g;
+                }
+            } catch (Exception ex) {
+                Logger.Debug("Failed to load Graph Window header icon: " + ex.Message);
+            }
+            return null;
+        }
 
         // DockableVM has no Dispose; nothing to override. Provided so the host can call
         // this if it ever holds a typed reference, and to unhook our event subscription.
@@ -106,6 +132,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                 RaisePropertyChanged(nameof(IsLineMode));
                 RaisePropertyChanged(nameof(IsBoxMode));
                 RaisePropertyChanged(nameof(IsCollapseMode));
+                RaisePropertyChanged(nameof(IsFitMode));
                 RecomputePlot();
             }
         }
@@ -113,6 +140,10 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         public bool IsLineMode => Mode == GraphMode.Line;
         public bool IsBoxMode => Mode.IsBox();
         public bool IsCollapseMode => Mode.IsCollapse();
+
+        // Fitting only makes sense for the three 1-D profile modes; the toolbar
+        // checkbox uses this to show/hide itself.
+        public bool IsFitMode => IsLineMode || IsCollapseMode;
 
         private CollapseMethod collapseMethod = CollapseMethod.Mean;
         public CollapseMethod CollapseMethod {
@@ -265,7 +296,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
 
             if (Mode == GraphMode.Line) {
                 var profile = PixelSampler.LineProfile(flat, w, h, roiX0, roiY0, roiX1, roiY1);
-                var fit = TryFitLineProfile(profile);
+                var fit = TryFit(profile);
                 PlotModelFactory = () => PlotBuilder.Line(profile, fit);
                 Surface3D = null;
                 // The line ROI doesn't have a 2-D extent; no box metrics to show.
@@ -290,14 +321,16 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                 case GraphMode.RowCollapse: {
                     var values = PixelSampler.CollapseRows(box, CollapseMethod, UseSigmaClipping, SigmaClipValue);
                     var label = MethodLabel(CollapseMethod, UseSigmaClipping, SigmaClipValue);
-                    PlotModelFactory = () => PlotBuilder.RowProfile(values, label);
+                    var fit = TryFit(values);
+                    PlotModelFactory = () => PlotBuilder.RowProfile(values, label, fit);
                     Surface3D = null;
                     break;
                 }
                 case GraphMode.ColumnCollapse: {
                     var values = PixelSampler.CollapseColumns(box, CollapseMethod, UseSigmaClipping, SigmaClipValue);
                     var label = MethodLabel(CollapseMethod, UseSigmaClipping, SigmaClipValue);
-                    PlotModelFactory = () => PlotBuilder.ColumnProfile(values, label);
+                    var fit = TryFit(values);
+                    PlotModelFactory = () => PlotBuilder.ColumnProfile(values, label, fit);
                     Surface3D = null;
                     break;
                 }
@@ -313,7 +346,8 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             }
         }
 
-        private static FitResult TryFitLineProfile(double[] profile) {
+        // Shared by all three 1-D profile modes (line / row collapse / column collapse).
+        private static FitResult TryFit(double[] profile) {
             var s = GraphWindowSettings.Instance;
             if (!s.ShowFitOverlay || profile == null || profile.Length < 4) return null;
             try {
@@ -321,7 +355,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                 for (int i = 0; i < xs.Length; i++) xs[i] = i;
                 return CurveFitter.Fit(s.FitFunction, xs, profile, s.PolynomialDegree);
             } catch (Exception ex) {
-                Logger.Debug("Line-profile fit failed: " + ex.Message);
+                Logger.Debug("Profile fit failed: " + ex.Message);
                 return null;
             }
         }

@@ -43,17 +43,19 @@ namespace NINA.Plugin.GraphWindow.Plots {
             model.SubtitleFontSize = 10;
         }
 
-        public static PlotModel RowProfile(double[] values, string methodLabel) {
+        public static PlotModel RowProfile(double[] values, string methodLabel, FitResult fit = null) {
             var model = NewBaseModel($"Row {methodLabel.ToLowerInvariant()} (box)",
                                      "Row (Y)", methodLabel);
             model.Series.Add(NewLineSeries(values));
+            if (fit != null) AddFitOverlay(model, fit);
             return model;
         }
 
-        public static PlotModel ColumnProfile(double[] values, string methodLabel) {
+        public static PlotModel ColumnProfile(double[] values, string methodLabel, FitResult fit = null) {
             var model = NewBaseModel($"Column {methodLabel.ToLowerInvariant()} (box)",
                                      "Column (X)", methodLabel);
             model.Series.Add(NewLineSeries(values));
+            if (fit != null) AddFitOverlay(model, fit);
             return model;
         }
 
