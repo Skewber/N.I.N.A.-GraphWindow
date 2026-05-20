@@ -8,28 +8,25 @@
 
     <conv:FuncInvokeConverter x:Key="FuncInvoke" />
 
-    <!-- Dockable header icon: a small image-plot silhouette — a framed image with a
-         Gaussian curve cutting across it. Mirrors the "drag a line, see the profile"
-         interaction so the dockable is recognisable in the docking-bar tab list.
+    <!-- Dockable header icon. NINA renders the GeometryGroup as a flat, single-colour
+         silhouette (white when the tab is active, grey when inactive), so the design
+         relies on the default EvenOdd fill rule: overlapping shapes cancel out, which
+         is what gives the frame its hollow interior.
          Drawn in a ~24×24 viewbox; NINA scales it to whatever the header expects. -->
-    <GeometryGroup x:Key="GraphWindowIconGeometry" FillRule="Nonzero">
-        <!-- Outer image frame. -->
-        <RectangleGeometry Rect="1,3 22,18" />
-        <!-- Inner hole so the frame is a 1.5-px-thick border. -->
-        <RectangleGeometry Rect="2.5,4.5 19,15" />
-        <!-- A few subtle grid lines inside the frame (vertical). -->
-        <RectangleGeometry Rect="8,4.5 0.5,15" />
-        <RectangleGeometry Rect="15.5,4.5 0.5,15" />
-        <!-- Grid lines (horizontal). -->
-        <RectangleGeometry Rect="2.5,9 19,0.5" />
-        <RectangleGeometry Rect="2.5,14.5 19,0.5" />
-        <!-- Gaussian-like profile curve, filled as a thin band. -->
-        <PathGeometry Figures="M 2.5,18.2
-                               C 5.5,18 7,17.6 9,15.5
-                               C 10.3,13.9 11.2,9 12,7
-                               C 12.8,9 13.7,13.9 15,15.5
-                               C 17,17.6 18.5,18 21.5,18.2
-                               L 21.5,19 L 2.5,19 Z" />
+    <GeometryGroup x:Key="GraphWindowIconGeometry">
+        <!-- Outer + inner rectangle: EvenOdd cancellation between them carves a
+             ~1.5-px-thick hollow border (the "image frame"). -->
+        <RectangleGeometry Rect="2,3 20,18" />
+        <RectangleGeometry Rect="3.5,4.5 17,15" />
+        <!-- Gaussian "mountain" silhouette filled from a baseline near the bottom of
+             the frame up to a single peak. Sits inside the inner rect; the curve's
+             fill toggles the EvenOdd count back to odd, so it appears solid. -->
+        <PathGeometry Figures="M 4,19
+                               C 6.5,18.6 8,17.6 9.5,14.5
+                               C 10.5,11 11.5,7.5 12,7.5
+                               C 12.5,7.5 13.5,11 14.5,14.5
+                               C 16,17.6 17.5,18.6 20,19
+                               L 20,19 L 4,19 Z" />
     </GeometryGroup>
 
     <!-- The dockable DataTemplate. Key follows N.I.N.A.'s convention:
@@ -49,6 +46,19 @@
                           SelectedValuePath="Value"
                           SelectedValue="{Binding Mode}"
                           MinWidth="130" />
+
+                <!-- Curve-fit toggle. Listed first so its position is stable across
+                     plot-type switches (the collapse-only controls below appear after
+                     it, rather than between it and the plot-type dropdown). Bound to
+                     the persisted plugin setting so changes also reflect on the
+                     Options page and survive restarts. -->
+                <CheckBox Content="Show fit"
+                          ToolTip="Overlay the configured fit function (Gaussian / Moffat / polynomial) on the profile. Configure the function on the plugin Options page."
+                          IsChecked="{Binding Settings.ShowFitOverlay}"
+                          VerticalAlignment="Center"
+                          Margin="16,0,0,0"
+                          Visibility="{Binding IsFitMode,
+                              Converter={StaticResource VisibilityConverter}}" />
 
                 <StackPanel Orientation="Horizontal"
                             Visibility="{Binding IsCollapseMode,
@@ -71,16 +81,6 @@
                              VerticalAlignment="Center" />
                     <TextBlock Text="σ" VerticalAlignment="Center" Margin="2,0,0,0" />
                 </StackPanel>
-
-                <!-- Curve-fit toggle. Visible for all three 1-D profile modes; bound to
-                     the persisted plugin setting so changes also reflect on the Options
-                     page and survive restarts. -->
-                <CheckBox Content="Fit overlay"
-                          IsChecked="{Binding Settings.ShowFitOverlay}"
-                          VerticalAlignment="Center"
-                          Margin="16,0,0,0"
-                          Visibility="{Binding IsFitMode,
-                              Converter={StaticResource VisibilityConverter}}" />
             </StackPanel>
 
             <!-- Main area: image+overlay on the left, plot/3D on the right. -->

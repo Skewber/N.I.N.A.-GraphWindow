@@ -5,8 +5,21 @@
 
     <DataTemplate x:Key="Graph Window_Options">
         <StackPanel Orientation="Vertical" Margin="10" MaxWidth="640" HorizontalAlignment="Left">
-            <TextBlock Text="Graph Window" FontWeight="Bold" FontSize="14" />
-            <TextBlock TextWrapping="Wrap" Margin="0,8,0,0">
+            <!-- Header row: brand mark + title side-by-side so the Options page
+                 carries the same identity as the plugin-manager entry. -->
+            <StackPanel Orientation="Horizontal">
+                <Image Source="pack://application:,,,/NINA.Plugin.GraphWindow;component/Resources/icon.png"
+                       Width="56" Height="56"
+                       VerticalAlignment="Center"
+                       Margin="0,0,12,0"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Graph Window" FontWeight="Bold" FontSize="16" />
+                    <TextBlock Text="MaximDL-style image profiling for N.I.N.A."
+                               Opacity="0.7" FontSize="12" />
+                </StackPanel>
+            </StackPanel>
+            <TextBlock TextWrapping="Wrap" Margin="0,12,0,0">
                 Recreates the MaximDL graph window inside N.I.N.A. Open the
                 <Bold>Graph Window</Bold> dockable in the Imaging tab, drag a line or box
                 across the displayed image, and pick a plot type from the toolbar.

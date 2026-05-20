@@ -23,7 +23,7 @@ namespace NINA.Plugin.GraphWindow.Plots {
             return model;
         }
 
-        private static void AddFitOverlay(PlotModel model, FitResult fit) {
+        private static void AddFitOverlay(PlotModel model, FitResult fit, int axisOffset = 0) {
             // Cyan dashed curve over the raw profile.
             var overlay = new LineSeries {
                 Color = OxyColor.FromRgb(0x00, 0xBC, 0xD4),
@@ -31,7 +31,7 @@ namespace NINA.Plugin.GraphWindow.Plots {
                 LineStyle = LineStyle.Dash
             };
             for (int i = 0; i < fit.FittedX.Length; i++) {
-                overlay.Points.Add(new DataPoint(fit.FittedX[i], fit.FittedY[i]));
+                overlay.Points.Add(new DataPoint(fit.FittedX[i] + axisOffset, fit.FittedY[i]));
             }
             model.Series.Add(overlay);
 
@@ -43,19 +43,25 @@ namespace NINA.Plugin.GraphWindow.Plots {
             model.SubtitleFontSize = 10;
         }
 
-        public static PlotModel RowProfile(double[] values, string methodLabel, FitResult fit = null) {
+        // axisOffset is the image-coordinate index of values[0] (i.e. the top of the
+        // box for row collapses, the left of the box for column collapses) so the X
+        // axis reads as actual image pixels rather than 0..N-1. The fit overlay is
+        // re-anchored by the same offset for consistency.
+        public static PlotModel RowProfile(double[] values, string methodLabel,
+                                           int axisOffset = 0, FitResult fit = null) {
             var model = NewBaseModel($"Row {methodLabel.ToLowerInvariant()} (box)",
                                      "Row (Y)", methodLabel);
-            model.Series.Add(NewLineSeries(values));
-            if (fit != null) AddFitOverlay(model, fit);
+            model.Series.Add(NewLineSeries(values, axisOffset));
+            if (fit != null) AddFitOverlay(model, fit, axisOffset);
             return model;
         }
 
-        public static PlotModel ColumnProfile(double[] values, string methodLabel, FitResult fit = null) {
+        public static PlotModel ColumnProfile(double[] values, string methodLabel,
+                                              int axisOffset = 0, FitResult fit = null) {
             var model = NewBaseModel($"Column {methodLabel.ToLowerInvariant()} (box)",
                                      "Column (X)", methodLabel);
-            model.Series.Add(NewLineSeries(values));
-            if (fit != null) AddFitOverlay(model, fit);
+            model.Series.Add(NewLineSeries(values, axisOffset));
+            if (fit != null) AddFitOverlay(model, fit, axisOffset);
             return model;
         }
 
@@ -137,12 +143,14 @@ namespace NINA.Plugin.GraphWindow.Plots {
             MinorGridlineStyle = LineStyle.None
         };
 
-        private static LineSeries NewLineSeries(double[] values) {
+        private static LineSeries NewLineSeries(double[] values, int xOffset = 0) {
             var series = new LineSeries {
                 Color = Accent,
                 StrokeThickness = 1.2
             };
-            for (int i = 0; i < values.Length; i++) series.Points.Add(new DataPoint(i, values[i]));
+            for (int i = 0; i < values.Length; i++) {
+                series.Points.Add(new DataPoint(i + xOffset, values[i]));
+            }
             return series;
         }
     }

@@ -322,7 +322,8 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                     var values = PixelSampler.CollapseRows(box, CollapseMethod, UseSigmaClipping, SigmaClipValue);
                     var label = MethodLabel(CollapseMethod, UseSigmaClipping, SigmaClipValue);
                     var fit = TryFit(values);
-                    PlotModelFactory = () => PlotBuilder.RowProfile(values, label, fit);
+                    // Row collapse plots one value per row; the X axis is image Y.
+                    PlotModelFactory = () => PlotBuilder.RowProfile(values, label, boxY0, fit);
                     Surface3D = null;
                     break;
                 }
@@ -330,7 +331,8 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                     var values = PixelSampler.CollapseColumns(box, CollapseMethod, UseSigmaClipping, SigmaClipValue);
                     var label = MethodLabel(CollapseMethod, UseSigmaClipping, SigmaClipValue);
                     var fit = TryFit(values);
-                    PlotModelFactory = () => PlotBuilder.ColumnProfile(values, label, fit);
+                    // Column collapse plots one value per column; the X axis is image X.
+                    PlotModelFactory = () => PlotBuilder.ColumnProfile(values, label, boxX0, fit);
                     Surface3D = null;
                     break;
                 }
