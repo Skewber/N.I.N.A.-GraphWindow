@@ -17,13 +17,13 @@ using System.Runtime.InteropServices;
 
 [assembly: AssemblyMetadata("License", "MPL-2.0")]
 [assembly: AssemblyMetadata("LicenseURL", "https://www.mozilla.org/en-US/MPL/2.0/")]
-[assembly: AssemblyMetadata("Repository", "https://github.com/Jeremia/nina.plugin.graphwindow")]
+[assembly: AssemblyMetadata("Repository", "https://github.com/Skewber/N.I.N.A.-GraphWindow")]
 
-[assembly: AssemblyMetadata("Homepage", "https://github.com/Jeremia/nina.plugin.graphwindow")]
+[assembly: AssemblyMetadata("Homepage", "https://github.com/Skewber/N.I.N.A.-GraphWindow")]
 [assembly: AssemblyMetadata("Tags", "image-analysis,profile,graph,maximdl")]
-[assembly: AssemblyMetadata("ChangelogURL", "https://github.com/Jeremia/nina.plugin.graphwindow/blob/main/CHANGELOG.md")]
+[assembly: AssemblyMetadata("ChangelogURL", "https://github.com/Skewber/N.I.N.A.-GraphWindow/blob/main/CHANGELOG.md")]
 
-[assembly: AssemblyMetadata("FeaturedImageURL", "https://raw.githubusercontent.com/Jeremia/nina.plugin.graphwindow/main/assets/icon.png")]
+[assembly: AssemblyMetadata("FeaturedImageURL", "https://raw.githubusercontent.com/Skewber/N.I.N.A.-GraphWindow/main/assets/icon.png")]
 [assembly: AssemblyMetadata("ScreenshotURL", "")]
 [assembly: AssemblyMetadata("AltScreenshotURL", "")]
 [assembly: AssemblyMetadata("LongDescription", @"Recreates the MaximDL Graph Window inside N.I.N.A.
