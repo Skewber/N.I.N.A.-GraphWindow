@@ -1,6 +1,7 @@
 using NINA.Core.Utility;
 using NINA.Image.Interfaces;
 using NINA.Plugin.GraphWindow.Plots;
+using NINA.Plugin.GraphWindow.Plots.Fitting;
 using NINA.Profile.Interfaces;
 using NINA.Equipment.Interfaces.ViewModel;
 using NINA.WPF.Base.ViewModel;
@@ -9,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.ComponentModel.Composition;
+using System.Linq;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
@@ -32,6 +34,10 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             // refresh our overlay surface and raw-data reference.
             imageControlVM.PropertyChanged += OnImageControlPropertyChanged;
             PullCurrentImage();
+
+            // Re-run the plot when the user toggles the fit overlay or picks a new fit
+            // function on the plugin options page.
+            GraphWindowSettings.Instance.PropertyChanged += OnSettingsChanged;
 
             SetModeCommand = new RelayCommand(p => {
                 if (p is GraphMode m) Mode = m;
@@ -64,6 +70,16 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         // this if it ever holds a typed reference, and to unhook our event subscription.
         public void Dispose() {
             imageControlVM.PropertyChanged -= OnImageControlPropertyChanged;
+            GraphWindowSettings.Instance.PropertyChanged -= OnSettingsChanged;
+        }
+
+        private void OnSettingsChanged(object sender, PropertyChangedEventArgs e) {
+            // Only the fit-related settings affect the rendered plot.
+            if (e.PropertyName == nameof(GraphWindowSettings.ShowFitOverlay)
+                || e.PropertyName == nameof(GraphWindowSettings.FitFunction)
+                || e.PropertyName == nameof(GraphWindowSettings.PolynomialDegree)) {
+                RecomputePlot();
+            }
         }
 
         // ─── Bindable state ────────────────────────────────────────────────────
@@ -149,6 +165,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             HasRoi = false;
             PlotModelFactory = null;
             Surface3D = null;
+            StarMetrics = null;
         }
 
         // We hand the view a *factory* rather than a PlotModel because OxyPlot's
@@ -173,6 +190,12 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         }
 
         public AxisRanges AxisRanges => surface3D?.Ranges;
+
+        private StarMetrics starMetrics;
+        public StarMetrics StarMetrics {
+            get => starMetrics;
+            private set { starMetrics = value; RaisePropertyChanged(); }
+        }
 
         // Exposed so the image-overlay view can redraw the ROI shape (line ↔ box) in
         // display space when the user switches graph mode.
@@ -232,6 +255,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             if (!HasRoi || RenderedImage?.RawImageData?.Data?.FlatArray == null) {
                 PlotModelFactory = null;
                 Surface3D = null;
+                StarMetrics = null;
                 return;
             }
             var data = RenderedImage.RawImageData;
@@ -241,8 +265,11 @@ namespace NINA.Plugin.GraphWindow.Dockables {
 
             if (Mode == GraphMode.Line) {
                 var profile = PixelSampler.LineProfile(flat, w, h, roiX0, roiY0, roiX1, roiY1);
-                PlotModelFactory = () => PlotBuilder.Line(profile);
+                var fit = TryFitLineProfile(profile);
+                PlotModelFactory = () => PlotBuilder.Line(profile, fit);
                 Surface3D = null;
+                // The line ROI doesn't have a 2-D extent; no box metrics to show.
+                StarMetrics = null;
                 return;
             }
 
@@ -255,6 +282,9 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             // the 3D axis offsets so the labels show actual image coordinates.
             int boxX0 = Math.Min(x0, x1);
             int boxY0 = Math.Min(y0, y1);
+
+            // Star metrics apply to every box mode; the strip is shared by all of them.
+            StarMetrics = StarStats.Compute(box, boxX0, boxY0);
 
             switch (Mode) {
                 case GraphMode.RowCollapse: {
@@ -280,6 +310,19 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                     PlotModelFactory = null;
                     Surface3D = SurfaceBuilder.BuildSurface(box, boxX0, boxY0);
                     break;
+            }
+        }
+
+        private static FitResult TryFitLineProfile(double[] profile) {
+            var s = GraphWindowSettings.Instance;
+            if (!s.ShowFitOverlay || profile == null || profile.Length < 4) return null;
+            try {
+                var xs = new double[profile.Length];
+                for (int i = 0; i < xs.Length; i++) xs[i] = i;
+                return CurveFitter.Fit(s.FitFunction, xs, profile, s.PolynomialDegree);
+            } catch (Exception ex) {
+                Logger.Debug("Line-profile fit failed: " + ex.Message);
+                return null;
             }
         }
 

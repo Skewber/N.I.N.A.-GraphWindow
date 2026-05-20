@@ -4,24 +4,69 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <DataTemplate x:Key="Graph Window_Options">
-        <StackPanel Orientation="Vertical" Margin="10">
+        <StackPanel Orientation="Vertical" Margin="10" MaxWidth="640" HorizontalAlignment="Left">
             <TextBlock Text="Graph Window" FontWeight="Bold" FontSize="14" />
             <TextBlock TextWrapping="Wrap" Margin="0,8,0,0">
-                Recreates the MaximDL graph window inside N.I.N.A.
-                Open it from the Imaging tab via the dockable panels.
+                Recreates the MaximDL graph window inside N.I.N.A. Open the
+                <Bold>Graph Window</Bold> dockable in the Imaging tab, drag a line or box
+                across the displayed image, and pick a plot type from the toolbar.
             </TextBlock>
-            <TextBlock TextWrapping="Wrap" Margin="0,8,0,0">
-                Tools available in the dockable:
-            </TextBlock>
-            <TextBlock TextWrapping="Wrap" Margin="20,4,0,0">
-                • Line — drag a straight line, see the pixel-value profile along it.
-            </TextBlock>
-            <TextBlock TextWrapping="Wrap" Margin="20,4,0,0">
-                • Row Mean / Column Mean — drag a box, see the mean across rows or columns.
-            </TextBlock>
-            <TextBlock TextWrapping="Wrap" Margin="20,4,0,0">
-                • Heatmap / 3D Surface — drag a box, see a 2-D heatmap or rotatable 3-D surface.
-            </TextBlock>
+
+            <!-- ──── Line-profile fitting ──── -->
+            <Border Margin="0,16,0,0" Padding="10" BorderBrush="#40808080" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="Line-profile fit" FontWeight="Bold" />
+                    <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,8">
+                        When the plot type is <Italic>Line profile</Italic>, optionally overlay a
+                        fitted curve on top of the raw pixel values.
+                    </TextBlock>
+
+                    <CheckBox Content="Overlay fit on the line profile"
+                              IsChecked="{Binding Settings.ShowFitOverlay}" />
+
+                    <Grid Margin="0,10,0,0" IsEnabled="{Binding Settings.ShowFitOverlay}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="160" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0"
+                                   Text="Fit function:" VerticalAlignment="Center" Margin="0,4" />
+                        <ComboBox Grid.Row="0" Grid.Column="1"
+                                  HorizontalAlignment="Left"
+                                  MinWidth="180"
+                                  Margin="0,4"
+                                  ItemsSource="{Binding Settings.AllFitFunctions}"
+                                  DisplayMemberPath="Name"
+                                  SelectedValuePath="Value"
+                                  SelectedValue="{Binding Settings.FitFunction}" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0"
+                                   Text="Polynomial degree:" VerticalAlignment="Center" Margin="0,4"
+                                   Visibility="{Binding Settings.IsPolynomial,
+                                       Converter={StaticResource VisibilityConverter}}" />
+                        <TextBox Grid.Row="1" Grid.Column="1"
+                                 HorizontalAlignment="Left"
+                                 MinWidth="60"
+                                 Margin="0,4"
+                                 Text="{Binding Settings.PolynomialDegree, UpdateSourceTrigger=LostFocus}"
+                                 Visibility="{Binding Settings.IsPolynomial,
+                                     Converter={StaticResource VisibilityConverter}}" />
+                    </Grid>
+
+                    <TextBlock TextWrapping="Wrap" Opacity="0.7" FontSize="11" Margin="0,8,0,0">
+                        <Run Text="Gaussian: " FontWeight="Bold" /><Run Text="A·exp(−(x−μ)² / 2σ²) + C — reports FWHM = 2·√(2·ln 2)·σ." />
+                        <LineBreak />
+                        <Run Text="Moffat: " FontWeight="Bold" /><Run Text="A·(1 + ((x−μ)/α)²)^(−β) + C — better wings than Gaussian for real stars." />
+                        <LineBreak />
+                        <Run Text="Polynomial: " FontWeight="Bold" /><Run Text="degree N linear least-squares fit — handy for backgrounds and trends." />
+                    </TextBlock>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </DataTemplate>
 </ResourceDictionary>

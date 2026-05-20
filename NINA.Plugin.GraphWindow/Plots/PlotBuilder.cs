@@ -1,4 +1,6 @@
+using NINA.Plugin.GraphWindow.Plots.Fitting;
 using OxyPlot;
+using OxyPlot.Annotations;
 using OxyPlot.Axes;
 using OxyPlot.Series;
 
@@ -14,10 +16,31 @@ namespace NINA.Plugin.GraphWindow.Plots {
         private static readonly OxyColor SubtleLine = OxyColor.FromArgb(0x20, 0xC8, 0xC8, 0xC8);
         private static readonly OxyColor Accent     = OxyColor.FromRgb(0xFF, 0xC1, 0x07);
 
-        public static PlotModel Line(double[] values, string title = "Line profile") {
+        public static PlotModel Line(double[] values, FitResult fit = null, string title = "Line profile") {
             var model = NewBaseModel(title, "Position along line", "Pixel value");
             model.Series.Add(NewLineSeries(values));
+            if (fit != null) AddFitOverlay(model, fit);
             return model;
+        }
+
+        private static void AddFitOverlay(PlotModel model, FitResult fit) {
+            // Cyan dashed curve over the raw profile.
+            var overlay = new LineSeries {
+                Color = OxyColor.FromRgb(0x00, 0xBC, 0xD4),
+                StrokeThickness = 1.5,
+                LineStyle = LineStyle.Dash
+            };
+            for (int i = 0; i < fit.FittedX.Length; i++) {
+                overlay.Points.Add(new DataPoint(fit.FittedX[i], fit.FittedY[i]));
+            }
+            model.Series.Add(overlay);
+
+            // Top-right text annotation showing the fit summary + derived metrics.
+            string text = fit.Summary + $"\nR² = {fit.RSquared:0.0000}";
+            if (fit.Fwhm.HasValue) text += $"   FWHM = {fit.Fwhm.Value:0.##} px";
+            model.Subtitle = $"{fit.Function} fit   ·   " + text.Replace("\n", "   ");
+            model.SubtitleColor = OxyColor.FromRgb(0x00, 0xBC, 0xD4);
+            model.SubtitleFontSize = 10;
         }
 
         public static PlotModel RowProfile(double[] values, string methodLabel) {

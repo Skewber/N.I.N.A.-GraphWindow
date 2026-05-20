@@ -67,8 +67,16 @@
                 <!-- Right side: PlotView is always laid out; Surface3DView simply paints over
                      it when in 3D mode. Keeping a single, always-visible PlotView avoids
                      AvalonDock template churn (which can leave a stale view alive across
-                     dock/float transitions and trigger an OxyPlot reattachment crash). -->
+                     dock/float transitions and trigger an OxyPlot reattachment crash).
+                     A statistics strip occupies the bottom row when a box ROI is active. -->
                 <Grid Grid.Column="2" Background="#101010">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+
+                    <!-- Plot / 3D viewport / placeholder all z-stack in row 0. -->
+                    <Grid Grid.Row="0">
                     <!-- Model is built lazily per-binding-evaluation via the factory
                          converter so each PlotView gets its own PlotModel instance. -->
                     <oxy:PlotView Model="{Binding PlotModelFactory,
@@ -122,6 +130,68 @@
                                Text="Drag a line or box on the image to see the graph."
                                Visibility="{Binding HasRoi,
                                    Converter={StaticResource InverseBooleanToVisibilityCollapsedConverter}}" />
+                    </Grid>
+
+                    <!-- Star statistics strip. Only shown when a box ROI is active
+                         (StarMetrics is computed for every box mode in the VM). -->
+                    <Border Grid.Row="1"
+                            Background="#181818"
+                            BorderBrush="#303030"
+                            BorderThickness="0,1,0,0"
+                            Padding="8,4"
+                            Visibility="{Binding StarMetrics,
+                                Converter={StaticResource NullToVisibilityCollapsedConverter}}">
+                        <WrapPanel Orientation="Horizontal">
+                            <WrapPanel.Resources>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="#C8C8C8" />
+                                    <Setter Property="FontFamily" Value="Consolas" />
+                                    <Setter Property="FontSize" Value="11" />
+                                    <Setter Property="Margin" Value="0,0,14,0" />
+                                </Style>
+                            </WrapPanel.Resources>
+                            <TextBlock>
+                                <Run Text="Peak:" Foreground="#909090" />
+                                <Run Text="{Binding StarMetrics.Peak, StringFormat=F0, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock>
+                                <Run Text="Centroid:" Foreground="#909090" />
+                                <Run Text="("/>
+                                <Run Text="{Binding StarMetrics.CentroidX, StringFormat=F2, Mode=OneWay}" />
+                                <Run Text=","/>
+                                <Run Text="{Binding StarMetrics.CentroidY, StringFormat=F2, Mode=OneWay}" />
+                                <Run Text=")"/>
+                            </TextBlock>
+                            <TextBlock>
+                                <Run Text="FWHM:" Foreground="#909090" />
+                                <Run Text="{Binding StarMetrics.Fwhm, StringFormat=F2, Mode=OneWay}" Foreground="#FFC107" />
+                                <Run Text="px" Foreground="#909090" />
+                                <Run Text=" ("/>
+                                <Run Text="{Binding StarMetrics.FwhmMajor, StringFormat=F2, Mode=OneWay}" />
+                                <Run Text="×" />
+                                <Run Text="{Binding StarMetrics.FwhmMinor, StringFormat=F2, Mode=OneWay}" />
+                                <Run Text=")"/>
+                            </TextBlock>
+                            <TextBlock>
+                                <Run Text="Ecc:" Foreground="#909090" />
+                                <Run Text="{Binding StarMetrics.Eccentricity, StringFormat=F3, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock>
+                                <Run Text="SNR:" Foreground="#909090" />
+                                <Run Text="{Binding StarMetrics.Snr, StringFormat=F1, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock>
+                                <Run Text="Bg:" Foreground="#909090" />
+                                <Run Text="{Binding StarMetrics.Background, StringFormat=F0, Mode=OneWay}" />
+                                <Run Text="±" Foreground="#909090" />
+                                <Run Text="{Binding StarMetrics.BackgroundStd, StringFormat=F1, Mode=OneWay}" />
+                            </TextBlock>
+                            <TextBlock>
+                                <Run Text="Flux:" Foreground="#909090" />
+                                <Run Text="{Binding StarMetrics.TotalFlux, StringFormat=N0, Mode=OneWay}" />
+                            </TextBlock>
+                        </WrapPanel>
+                    </Border>
                 </Grid>
             </Grid>
         </Grid>
