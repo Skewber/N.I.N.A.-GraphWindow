@@ -1,6 +1,8 @@
 using NINA.Core.Utility;
 using NINA.Plugin.GraphWindow.Dockables;
+using NINA.Plugin.GraphWindow.Plots;
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
@@ -24,6 +26,10 @@ namespace NINA.Plugin.GraphWindow.Views {
         private bool panning;
         private Point panLastOuter;
 
+        // Star markers drawn in PSF modes. Tracked separately so we can refresh them
+        // without disturbing the ROI shape, and re-add them after any Children.Clear().
+        private readonly List<Shape> psfMarkers = new();
+
         private GraphWindowDockable vm;
 
         public ImageOverlayView() {
@@ -37,12 +43,40 @@ namespace NINA.Plugin.GraphWindow.Views {
             if (vm != null) vm.PropertyChanged -= VmPropertyChanged;
             vm = e.NewValue as GraphWindowDockable;
             if (vm != null) vm.PropertyChanged += VmPropertyChanged;
+            UpdateClearButton();
         }
 
         private void VmPropertyChanged(object sender, PropertyChangedEventArgs e) {
             if (e.PropertyName == nameof(GraphWindowDockable.Mode)) {
-                Dispatcher.BeginInvoke(new Action(RedrawShapeForCurrentMode));
+                // Refresh markers too: leaving PSF mode must clear stale circles even
+                // when the new mode has no ROI (RedrawShapeForCurrentMode early-returns).
+                Dispatcher.BeginInvoke(new Action(() => {
+                    RedrawShapeForCurrentMode();
+                    RedrawPsfMarkers();
+                }));
+            } else if (e.PropertyName == nameof(GraphWindowDockable.PsfStars)) {
+                Dispatcher.BeginInvoke(new Action(RedrawPsfMarkers));
+            } else if (e.PropertyName == nameof(GraphWindowDockable.HasRoi)) {
+                Dispatcher.BeginInvoke(new Action(UpdateClearButton));
             }
+        }
+
+        // The "Clear ROI" button is only shown when an ROI exists. When the ROI is
+        // cleared, also wipe the drawn shape from the overlay (markers re-draw via the
+        // PsfStars change that follows the recompute).
+        private void UpdateClearButton() {
+            bool has = Vm?.HasRoi == true;
+            if (ClearRoiButton != null)
+                ClearRoiButton.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+            if (!has) {
+                OverlayCanvas.Children.Clear();
+                activeShape = null;
+                psfMarkers.Clear();
+            }
+        }
+
+        private void ClearRoiButton_Click(object sender, RoutedEventArgs e) {
+            Vm?.ClearRoi();
         }
 
         // ─── ROI selection (left button) ───────────────────────────────────────
@@ -77,6 +111,7 @@ namespace NINA.Plugin.GraphWindow.Views {
             // between image and plot), re-project the ROI back to display space so the
             // overlay keeps tracking the pixels it was originally drawn around.
             RedrawShapeForCurrentMode();
+            RedrawPsfMarkers();
         }
 
         private Line NewLine(Point p) {
@@ -186,7 +221,51 @@ namespace NINA.Plugin.GraphWindow.Views {
                 dragStartDisplay = ds; // so subsequent mid-drag math uses the right anchor
             }
             UpdateOverlayStrokeMetrics();
+            RedrawPsfMarkers();
         }
+
+        // ─── PSF star markers ──────────────────────────────────────────────────
+
+        private void RedrawPsfMarkers() {
+            foreach (var m in psfMarkers) OverlayCanvas.Children.Remove(m);
+            psfMarkers.Clear();
+            if (Vm == null || !Vm.IsPsfMode || Vm.PsfStars == null) return;
+            if (ImageHost.Source is not BitmapSource) return;
+            if (!TryImageScale(out double fitScale)) return;
+
+            double r = Math.Max(1.0, Vm.PsfMarkerRadius * fitScale);
+            double thickness = BaseStrokeThickness / CurrentScale();
+            var brush = MarkerBrush();
+            foreach (var star in Vm.PsfStars) {
+                if (!TryImageToDisplay(new Point(star.X, star.Y), out var d)) continue;
+                var e = new Ellipse {
+                    Width = 2 * r,
+                    Height = 2 * r,
+                    Stroke = brush,
+                    StrokeThickness = thickness,
+                    IsHitTestVisible = false
+                };
+                Canvas.SetLeft(e, d.X - r);
+                Canvas.SetTop(e, d.Y - r);
+                OverlayCanvas.Children.Add(e);
+                psfMarkers.Add(e);
+            }
+        }
+
+        private bool TryImageScale(out double scale) {
+            scale = 1;
+            if (ImageHost.Source is not BitmapSource bmp) return false;
+            double dispW = OverlayCanvas.ActualWidth;
+            double dispH = OverlayCanvas.ActualHeight;
+            double pixW = bmp.PixelWidth;
+            double pixH = bmp.PixelHeight;
+            if (dispW <= 0 || dispH <= 0 || pixW <= 0 || pixH <= 0) return false;
+            scale = Math.Min(dispW / pixW, dispH / pixH);
+            return true;
+        }
+
+        private static Brush MarkerBrush() =>
+            new SolidColorBrush(Color.FromArgb(200, 0x4C, 0xAF, 0x50));
 
         // ─── Coordinate conversion ─────────────────────────────────────────────
 
@@ -246,6 +325,7 @@ namespace NINA.Plugin.GraphWindow.Views {
             else if (m.M11 > 40.0) return;
             ContentTransform.Matrix = m;
             UpdateOverlayStrokeMetrics();
+            RedrawPsfMarkers();
             e.Handled = true;
         }
 

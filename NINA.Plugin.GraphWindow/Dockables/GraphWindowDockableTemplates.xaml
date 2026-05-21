@@ -64,6 +64,18 @@
                               VerticalAlignment="Center" />
                 </StackPanel>
 
+                <!-- PSF-only: treat a drawn box as a region to exclude from star
+                     detection (search whole frame minus the box) rather than search
+                     within. Lets the user mask out a nebula / galaxy. -->
+                <StackPanel Orientation="Horizontal"
+                            Visibility="{Binding IsPsfMode,
+                                Converter={StaticResource VisibilityConverter}}">
+                    <TextBlock Text="Exclude ROI:" VerticalAlignment="Center" Margin="16,0,6,0" />
+                    <CheckBox IsChecked="{Binding PsfRoiExclude}"
+                              ToolTip="When on, detect stars across the whole frame EXCEPT inside the drawn box (mask out a nebula or galaxy). When off, detection is limited to the box. Has no effect until a box is drawn."
+                              VerticalAlignment="Center" />
+                </StackPanel>
+
                 <StackPanel Orientation="Horizontal"
                             Visibility="{Binding IsCollapseMode,
                                 Converter={StaticResource VisibilityConverter}}">
@@ -162,13 +174,63 @@
                             </TextBlock>
                         </StackPanel>
                     </Grid>
+                    <!-- PSF 2-D view: heatmap (bottom-right) flanked by its horizontal
+                         cut (top) and 90°-rotated vertical cut (left). Each PlotView
+                         builds its own model via the factory converter. -->
+                    <Grid Background="#101010"
+                          Visibility="{Binding PsfProfilesVisible,
+                                  Converter={StaticResource VisibilityConverter}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2.4*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="2.4*" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0"
+                                   VerticalAlignment="Center" HorizontalAlignment="Center"
+                                   TextAlignment="Center" TextWrapping="Wrap" Margin="8"
+                                   Foreground="#909090" FontFamily="Consolas" FontSize="11">
+                            <Run Text="ePSF from" />
+                            <Run Text="{Binding PsfStars.Count, FallbackValue=0, Mode=OneWay}"
+                                 Foreground="#FFC107" />
+                            <Run Text="stars" />
+                        </TextBlock>
+
+                        <oxy:PlotView Grid.Row="0" Grid.Column="1"
+                                      Background="Transparent"
+                                      Model="{Binding PsfHProfileFactory,
+                                          Converter={StaticResource FuncInvoke}}" />
+                        <oxy:PlotView Grid.Row="1" Grid.Column="0"
+                                      Background="Transparent"
+                                      Model="{Binding PsfVProfileFactory,
+                                          Converter={StaticResource FuncInvoke}}" />
+                        <oxy:PlotView Grid.Row="1" Grid.Column="1"
+                                      Background="Transparent"
+                                      Model="{Binding PsfHeatmapFactory,
+                                          Converter={StaticResource FuncInvoke}}" />
+                    </Grid>
+
+                    <!-- PSF detection-failed / hint message. -->
+                    <TextBlock HorizontalAlignment="Center"
+                               VerticalAlignment="Center"
+                               TextAlignment="Center"
+                               TextWrapping="Wrap"
+                               MaxWidth="380"
+                               Foreground="#C8A050"
+                               Text="{Binding PsfMessage}"
+                               Visibility="{Binding HasPsfMessage,
+                                   Converter={StaticResource VisibilityConverter}}" />
+
                     <TextBlock HorizontalAlignment="Center"
                                VerticalAlignment="Center"
                                Opacity="0.5"
                                Foreground="#C8C8C8"
                                Text="Drag a line or box on the image to see the graph."
-                               Visibility="{Binding HasRoi,
-                                   Converter={StaticResource InverseBooleanToVisibilityCollapsedConverter}}" />
+                               Visibility="{Binding ShowDragHint,
+                                   Converter={StaticResource VisibilityConverter}}" />
                     </Grid>
 
                     <!-- Star statistics strip. Only shown when a box ROI is active

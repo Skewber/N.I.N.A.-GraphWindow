@@ -53,6 +53,8 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                 new("Column profile", GraphMode.ColumnCollapse),
                 new("Heatmap",        GraphMode.Heatmap),
                 new("3D surface",     GraphMode.Surface3D),
+                new("PSF (2D + profiles)", GraphMode.PsfProfiles),
+                new("PSF (3D surface)",    GraphMode.PsfSurface3D),
             };
             AllCollapseMethods = new List<NamedItem<CollapseMethod>> {
                 new("Mean",    CollapseMethod.Mean),
@@ -100,12 +102,9 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         }
 
         private void OnSettingsChanged(object sender, PropertyChangedEventArgs e) {
-            // Only the fit-related settings affect the rendered plot.
-            if (e.PropertyName == nameof(GraphWindowSettings.ShowFitOverlay)
-                || e.PropertyName == nameof(GraphWindowSettings.FitFunction)
-                || e.PropertyName == nameof(GraphWindowSettings.PolynomialDegree)) {
-                RecomputePlot();
-            }
+            // Fit and PSF settings both affect the rendered plot; settings changes are
+            // user-driven and infrequent, so just recompute on any of them.
+            RecomputePlot();
         }
 
         // ─── Bindable state ────────────────────────────────────────────────────
@@ -133,6 +132,8 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                 RaisePropertyChanged(nameof(IsBoxMode));
                 RaisePropertyChanged(nameof(IsCollapseMode));
                 RaisePropertyChanged(nameof(IsFitMode));
+                RaisePropertyChanged(nameof(IsPsfMode));
+                RaisePropertyChanged(nameof(ShowDragHint));
                 RecomputePlot();
             }
         }
@@ -140,10 +141,15 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         public bool IsLineMode => Mode == GraphMode.Line;
         public bool IsBoxMode => Mode.IsBox();
         public bool IsCollapseMode => Mode.IsCollapse();
+        public bool IsPsfMode => Mode.IsPsf();
 
-        // Fitting only makes sense for the three 1-D profile modes; the toolbar
-        // checkbox uses this to show/hide itself.
-        public bool IsFitMode => IsLineMode || IsCollapseMode;
+        // Fitting applies to the 1-D profile modes and the PSF marginal cuts; the
+        // toolbar "Show fit" checkbox uses this to show/hide itself.
+        public bool IsFitMode => IsLineMode || IsCollapseMode || Mode == GraphMode.PsfProfiles;
+
+        // The "drag a line or box" hint is only useful when no ROI is set and the
+        // current mode actually needs one (PSF modes work on the whole frame).
+        public bool ShowDragHint => !HasRoi && !Mode.IsPsf();
 
         private CollapseMethod collapseMethod = CollapseMethod.Mean;
         public CollapseMethod CollapseMethod {
@@ -183,7 +189,7 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         private bool hasRoi;
         public bool HasRoi {
             get => hasRoi;
-            private set { hasRoi = value; RaisePropertyChanged(); }
+            private set { hasRoi = value; RaisePropertyChanged(); RaisePropertyChanged(nameof(ShowDragHint)); }
         }
 
         public void SetRoi(double x0, double y0, double x1, double y1) {
@@ -194,9 +200,27 @@ namespace NINA.Plugin.GraphWindow.Dockables {
 
         public void ClearRoi() {
             HasRoi = false;
-            PlotModelFactory = null;
-            Surface3D = null;
-            StarMetrics = null;
+            // Re-run: PSF modes fall back to whole-frame detection; the other modes
+            // clear their plot and show the drag hint again.
+            RecomputePlot();
+        }
+
+        // When set, PSF modes treat the drawn ROI as a region to EXCLUDE from star
+        // detection (search the whole frame minus the box) instead of the region to
+        // search within. Lets the user mask out a nebula / galaxy whose diffuse
+        // structure would otherwise be picked up as spurious stars. Surfaced as a
+        // toolbar toggle (next to "Show fit") that stays visible in PSF modes, so it's
+        // an explicit, persistent preference rather than hidden state — toggling it with
+        // no box drawn simply has no effect until one is.
+        private bool psfRoiExclude;
+        public bool PsfRoiExclude {
+            get => psfRoiExclude;
+            set {
+                if (psfRoiExclude == value) return;
+                psfRoiExclude = value;
+                RaisePropertyChanged();
+                RecomputePlot();
+            }
         }
 
         // We hand the view a *factory* rather than a PlotModel because OxyPlot's
@@ -227,6 +251,55 @@ namespace NINA.Plugin.GraphWindow.Dockables {
             get => starMetrics;
             private set { starMetrics = value; RaisePropertyChanged(); }
         }
+
+        // ─── PSF mode state ────────────────────────────────────────────────────
+        // Three separate factories so the 2-D PSF view can host three independent
+        // PlotViews (heatmap + horizontal cut + vertical cut), each building its own
+        // PlotModel — same single-owner reasoning as PlotModelFactory above.
+        private Func<PlotModel> psfHeatmapFactory;
+        public Func<PlotModel> PsfHeatmapFactory {
+            get => psfHeatmapFactory;
+            private set { psfHeatmapFactory = value; RaisePropertyChanged(); }
+        }
+
+        private Func<PlotModel> psfHProfileFactory;
+        public Func<PlotModel> PsfHProfileFactory {
+            get => psfHProfileFactory;
+            private set { psfHProfileFactory = value; RaisePropertyChanged(); }
+        }
+
+        private Func<PlotModel> psfVProfileFactory;
+        public Func<PlotModel> PsfVProfileFactory {
+            get => psfVProfileFactory;
+            private set { psfVProfileFactory = value; RaisePropertyChanged(); }
+        }
+
+        private bool psfProfilesVisible;
+        public bool PsfProfilesVisible {
+            get => psfProfilesVisible;
+            private set { psfProfilesVisible = value; RaisePropertyChanged(); }
+        }
+
+        private string psfMessage;
+        public string PsfMessage {
+            get => psfMessage;
+            private set {
+                psfMessage = value;
+                RaisePropertyChanged();
+                RaisePropertyChanged(nameof(HasPsfMessage));
+            }
+        }
+        public bool HasPsfMessage => !string.IsNullOrEmpty(psfMessage);
+
+        // Stars used in the current ePSF; the image overlay marks each one.
+        private IReadOnlyList<DetectedStar> psfStars;
+        public IReadOnlyList<DetectedStar> PsfStars {
+            get => psfStars;
+            private set { psfStars = value; RaisePropertyChanged(); }
+        }
+
+        // Radius (image pixels) the overlay uses to draw the star markers.
+        public double PsfMarkerRadius => GraphWindowSettings.Instance.PsfCutoutRadius;
 
         // Exposed so the image-overlay view can redraw the ROI shape (line ↔ box) in
         // display space when the user switches graph mode.
@@ -283,16 +356,29 @@ namespace NINA.Plugin.GraphWindow.Dockables {
         }
 
         private void RecomputePlotCore() {
-            if (!HasRoi || RenderedImage?.RawImageData?.Data?.FlatArray == null) {
-                PlotModelFactory = null;
-                Surface3D = null;
-                StarMetrics = null;
+            if (RenderedImage?.RawImageData?.Data?.FlatArray == null) {
+                ClearPlots();
                 return;
             }
             var data = RenderedImage.RawImageData;
             int w = data.Properties.Width;
             int h = data.Properties.Height;
             var flat = data.Data.FlatArray;
+
+            // PSF modes detect their own stars (over the whole frame, or a drawn ROI),
+            // so they run before the ROI-required guard below.
+            if (Mode.IsPsf()) {
+                RecomputePsf(flat, w, h);
+                return;
+            }
+
+            if (!HasRoi) {
+                ClearPlots();
+                return;
+            }
+
+            // A 1-D / box mode is active; make sure no stale PSF overlay is showing.
+            ClearPsfState();
 
             if (Mode == GraphMode.Line) {
                 var profile = PixelSampler.LineProfile(flat, w, h, roiX0, roiY0, roiX1, roiY1);
@@ -345,6 +431,108 @@ namespace NINA.Plugin.GraphWindow.Dockables {
                     PlotModelFactory = null;
                     Surface3D = SurfaceBuilder.BuildSurface(box, boxX0, boxY0);
                     break;
+            }
+        }
+
+        private void RecomputePsf(ushort[] flat, int w, int h) {
+            // PSF modes don't use the 1-D/box plot or the box-stats strip.
+            PlotModelFactory = null;
+            StarMetrics = null;
+            Surface3D = null;
+
+            var s = GraphWindowSettings.Instance;
+
+            // Detection region. With an ROI in the default (include) mode the search is
+            // limited to the box; in exclude mode the search covers the whole frame but
+            // the box is masked out (skips a nebula / galaxy). With no ROI it's the whole
+            // frame either way.
+            int rx0, ry0, rx1, ry1;
+            int exX0 = -1, exY0 = -1, exX1 = -1, exY1 = -1;
+            if (HasRoi && !PsfRoiExclude) {
+                rx0 = (int)Math.Round(Math.Min(roiX0, roiX1));
+                ry0 = (int)Math.Round(Math.Min(roiY0, roiY1));
+                rx1 = (int)Math.Round(Math.Max(roiX0, roiX1));
+                ry1 = (int)Math.Round(Math.Max(roiY0, roiY1));
+            } else {
+                rx0 = 0; ry0 = 0; rx1 = w - 1; ry1 = h - 1;
+                if (HasRoi && PsfRoiExclude) {
+                    exX0 = (int)Math.Round(Math.Min(roiX0, roiX1));
+                    exY0 = (int)Math.Round(Math.Min(roiY0, roiY1));
+                    exX1 = (int)Math.Round(Math.Max(roiX0, roiX1));
+                    exY1 = (int)Math.Round(Math.Max(roiY0, roiY1));
+                }
+            }
+
+            var stars = StarDetector.Detect(flat, w, h, rx0, ry0, rx1, ry1,
+                                            s.PsfDetectionSigma, s.PsfCutoutRadius, s.PsfMaxStars,
+                                            s.PsfMinConnectedPixels, s.PsfMinSeparation,
+                                            exX0, exY0, exX1, exY1);
+            if (stars.Count == 0) {
+                PsfStars = null;
+                PsfProfilesVisible = false;
+                PsfHeatmapFactory = null;
+                PsfHProfileFactory = null;
+                PsfVProfileFactory = null;
+                PsfMessage = "No suitable stars detected. Lower the detection threshold on the " +
+                             "plugin Options page, or draw a box around well-sampled, unsaturated stars.";
+                return;
+            }
+
+            var psf = EpsfBuilder.Build(flat, w, h, stars, s.PsfCutoutRadius, s.PsfOversampling,
+                                        s.PsfCombineMethod, s.PsfSigmaClip, s.PsfSigmaClipValue);
+            PsfStars = stars;
+            PsfMessage = null;
+            if (psf == null) {
+                PsfProfilesVisible = false;
+                return;
+            }
+
+            if (Mode == GraphMode.PsfSurface3D) {
+                PsfProfilesVisible = false;
+                PsfHeatmapFactory = null;
+                PsfHProfileFactory = null;
+                PsfVProfileFactory = null;
+                Surface3D = SurfaceBuilder.BuildSurface(psf.Model, psf.CutoutRadius);
+            } else {
+                var hFit = TryFitProfile(psf.ProfileX, psf.HProfile);
+                var vFit = TryFitProfile(psf.ProfileX, psf.VProfile);
+                var model = psf.Model;
+                var px = psf.ProfileX;
+                var hp = psf.HProfile;
+                var vp = psf.VProfile;
+                double cr = psf.CutoutRadius;
+                PsfHeatmapFactory = () => PlotBuilder.PsfHeatmap(model, cr);
+                PsfHProfileFactory = () => PlotBuilder.PsfProfile(px, hp, hFit, false, cr);
+                PsfVProfileFactory = () => PlotBuilder.PsfProfile(px, vp, vFit, true, cr);
+                PsfProfilesVisible = true;
+            }
+        }
+
+        private void ClearPlots() {
+            PlotModelFactory = null;
+            Surface3D = null;
+            StarMetrics = null;
+            ClearPsfState();
+        }
+
+        private void ClearPsfState() {
+            PsfProfilesVisible = false;
+            PsfStars = null;
+            PsfMessage = null;
+            PsfHeatmapFactory = null;
+            PsfHProfileFactory = null;
+            PsfVProfileFactory = null;
+        }
+
+        // Fit a PSF marginal cut. Mirrors TryFit but takes explicit (sub-pixel) x values.
+        private static FitResult TryFitProfile(double[] xs, double[] ys) {
+            var s = GraphWindowSettings.Instance;
+            if (!s.ShowFitOverlay || xs == null || ys == null || ys.Length < 4) return null;
+            try {
+                return CurveFitter.Fit(s.FitFunction, xs, ys, s.PolynomialDegree);
+            } catch (Exception ex) {
+                Logger.Debug("PSF profile fit failed: " + ex.Message);
+                return null;
             }
         }
 

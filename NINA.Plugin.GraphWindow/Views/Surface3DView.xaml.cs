@@ -155,15 +155,22 @@ namespace NINA.Plugin.GraphWindow.Views {
             var mesh = new MeshGeometry3D();
             var labels = new List<(Point3D anchor, string text)>();
 
+            // Data values map to mesh geometry proportionally. For the box surface the
+            // value span equals the mesh extent so this is just (t − min); for the
+            // oversampled PSF model the mesh is `oversampling`× wider than the value
+            // span, so the scale factor is essential (otherwise all ticks bunch up in
+            // one half of the cage).
+            double xSpan = ranges.XMax - ranges.XMin;
+            double ySpan = ranges.YMax - ranges.YMin;
             foreach (var t in SurfaceBuilder.NiceTicks(ranges.XMin, ranges.XMax, 5)) {
-                double localX = t - ranges.XMin;
+                double localX = xSpan > 1e-9 ? (t - ranges.XMin) / xSpan * xExt : 0;
                 var start = new Point3D(localX, xAxisY, 0);
                 var end = start + xTickDir * tickLen;
                 SurfaceBuilder.AppendLineTube(mesh, start, end, thickness);
                 labels.Add((end + xTickDir * (tickLen * 0.4), Format(t)));
             }
             foreach (var t in SurfaceBuilder.NiceTicks(ranges.YMin, ranges.YMax, 5)) {
-                double localY = t - ranges.YMin;
+                double localY = ySpan > 1e-9 ? (t - ranges.YMin) / ySpan * yExt : 0;
                 var start = new Point3D(yAxisX, localY, 0);
                 var end = start + yTickDir * tickLen;
                 SurfaceBuilder.AppendLineTube(mesh, start, end, thickness);

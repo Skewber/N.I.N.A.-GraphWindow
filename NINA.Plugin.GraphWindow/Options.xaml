@@ -80,6 +80,108 @@
                     </TextBlock>
                 </StackPanel>
             </Border>
+
+            <!-- ──── PSF / ePSF model ──── -->
+            <Border Margin="0,16,0,0" Padding="10" BorderBrush="#40808080" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock Text="PSF model" FontWeight="Bold" />
+                    <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,4,0,8">
+                        The <Italic>PSF</Italic> plot types detect stars automatically (inside the
+                        drawn box if there is one, otherwise across the whole frame), recentre and
+                        normalise them, and combine them into an approximate effective PSF. Detected
+                        stars are circled on the image. With a box drawn you can toggle
+                        <Italic>Exclude region</Italic> on the image to instead detect across the whole
+                        frame except inside the box — handy for masking out a nebula or galaxy whose
+                        diffuse structure would otherwise be picked up as spurious stars. These
+                        settings control that process.
+                    </TextBlock>
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Grid.Column="0"
+                                   Text="Combine method:" VerticalAlignment="Center" Margin="0,4" />
+                        <ComboBox Grid.Row="0" Grid.Column="1"
+                                  HorizontalAlignment="Left" MinWidth="160" Margin="0,4"
+                                  ItemsSource="{Binding Settings.AllPsfCombineMethods}"
+                                  DisplayMemberPath="Name"
+                                  SelectedValuePath="Value"
+                                  SelectedValue="{Binding Settings.PsfCombineMethod}" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0"
+                                   Text="Detection threshold (σ):" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Row="1" Grid.Column="1"
+                                 HorizontalAlignment="Left" MinWidth="60" Margin="0,4"
+                                 Text="{Binding Settings.PsfDetectionSigma, StringFormat=F1, UpdateSourceTrigger=LostFocus}" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0"
+                                   Text="Min connected pixels:" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Row="2" Grid.Column="1"
+                                 HorizontalAlignment="Left" MinWidth="60" Margin="0,4"
+                                 Text="{Binding Settings.PsfMinConnectedPixels, UpdateSourceTrigger=LostFocus}" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0"
+                                   Text="Cutout radius (px):" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Row="3" Grid.Column="1"
+                                 HorizontalAlignment="Left" MinWidth="60" Margin="0,4"
+                                 Text="{Binding Settings.PsfCutoutRadius, UpdateSourceTrigger=LostFocus}" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0"
+                                   Text="Oversampling:" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Row="4" Grid.Column="1"
+                                 HorizontalAlignment="Left" MinWidth="60" Margin="0,4"
+                                 Text="{Binding Settings.PsfOversampling, UpdateSourceTrigger=LostFocus}" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0"
+                                   Text="Max stars:" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Row="5" Grid.Column="1"
+                                 HorizontalAlignment="Left" MinWidth="60" Margin="0,4"
+                                 Text="{Binding Settings.PsfMaxStars, UpdateSourceTrigger=LostFocus}" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="0"
+                                   Text="Min separation (px):" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Row="6" Grid.Column="1"
+                                 HorizontalAlignment="Left" MinWidth="60" Margin="0,4"
+                                 Text="{Binding Settings.PsfMinSeparation, UpdateSourceTrigger=LostFocus}" />
+
+                        <CheckBox Grid.Row="7" Grid.Column="0" Grid.ColumnSpan="2"
+                                  Margin="0,8,0,0"
+                                  Content="Sigma-clip pixels when combining stars"
+                                  IsChecked="{Binding Settings.PsfSigmaClip}" />
+                    </Grid>
+
+                    <Grid Margin="0,8,0,0" IsEnabled="{Binding Settings.PsfSigmaClip}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="Sigma-clip threshold:" VerticalAlignment="Center" Margin="0,4" />
+                        <TextBox Grid.Column="1"
+                                 HorizontalAlignment="Left" MinWidth="60" Margin="0,4"
+                                 Text="{Binding Settings.PsfSigmaClipValue, StringFormat=F2, UpdateSourceTrigger=LostFocus}" />
+                    </Grid>
+
+                    <TextBlock TextWrapping="Wrap" Opacity="0.7" FontSize="11" Margin="0,8,0,0">
+                        Higher oversampling gives a smoother model but needs more stars. The
+                        horizontal and vertical cuts use the same fit function selected above.
+                        Saturated (flat-topped) and edge stars are skipped automatically.
+                    </TextBlock>
+                </StackPanel>
+            </Border>
         </StackPanel>
     </DataTemplate>
 </ResourceDictionary>
