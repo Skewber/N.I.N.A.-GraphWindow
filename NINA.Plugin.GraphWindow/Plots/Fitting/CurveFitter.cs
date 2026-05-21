@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 
 namespace NINA.Plugin.GraphWindow.Plots.Fitting {
@@ -26,16 +27,16 @@ namespace NINA.Plugin.GraphWindow.Plots.Fitting {
         // ─── Gaussian:  y = A·exp(−(x−μ)² / (2σ²)) + C ────────────────────────
 
         private static FitResult FitGaussian(double[] xs, double[] ys) {
+            var bad = BadMask(ys);
             double C0 = ys.Min();
-            double A0 = ys.Max() - C0;
-            double mu0 = xs[ArgMax(ys)];
-            double sigma0 = Math.Max(1.0, EstimateHalfWidth(xs, ys, C0 + A0 / 2) / Fwhm2Sigma * 2.0);
+            double A0 = MaxGood(ys, bad) - C0;
+            var (mu0, sigma0) = EstimateCenterWidth(xs, ys, bad);
             var p0 = new[] { A0, mu0, sigma0, C0 };
 
             Func<double[], double, double> model = (p, x) =>
                 p[0] * Math.Exp(-((x - p[1]) * (x - p[1])) / (2 * p[2] * p[2])) + p[3];
 
-            var p = LevenbergMarquardt(model, xs, ys, p0) ?? p0;
+            var p = FitRobust(model, xs, ys, p0, bad) ?? p0;
             // Force a sane sign on sigma so derived FWHM stays positive.
             p[2] = Math.Abs(p[2]);
 
@@ -49,11 +50,14 @@ namespace NINA.Plugin.GraphWindow.Plots.Fitting {
         // ─── Moffat:  y = A·(1 + ((x−μ)/α)²)^(−β) + C ────────────────────────
 
         private static FitResult FitMoffat(double[] xs, double[] ys) {
+            var bad = BadMask(ys);
             double C0 = ys.Min();
-            double A0 = ys.Max() - C0;
-            double mu0 = xs[ArgMax(ys)];
-            double alpha0 = Math.Max(1.0, EstimateHalfWidth(xs, ys, C0 + A0 / 2));
+            double A0 = MaxGood(ys, bad) - C0;
+            var (mu0, sigma0) = EstimateCenterWidth(xs, ys, bad);
             double beta0 = 2.5;
+            // Seed α so the Moffat's FWHM matches the moment width (FWHM_gauss ≈ 2.355σ,
+            // FWHM_moffat = 2α√(2^(1/β)−1)); for β=2.5 that gives α ≈ 2.08σ.
+            double alpha0 = Math.Max(1.0, 2.08 * sigma0);
             var p0 = new[] { A0, mu0, alpha0, beta0, C0 };
 
             Func<double[], double, double> model = (p, x) => {
@@ -62,7 +66,7 @@ namespace NINA.Plugin.GraphWindow.Plots.Fitting {
                 return p[0] * Math.Pow(1.0 + u * u, -beta) + p[4];
             };
 
-            var p = LevenbergMarquardt(model, xs, ys, p0) ?? p0;
+            var p = FitRobust(model, xs, ys, p0, bad) ?? p0;
             p[2] = Math.Abs(p[2]);
             if (p[3] < 0.5) p[3] = 0.5;
 
@@ -105,16 +109,147 @@ namespace NINA.Plugin.GraphWindow.Plots.Fitting {
             return new FitResult(FitFunction.Polynomial, coefs, fx, fy, r2, null, summary);
         }
 
+        // ─── Robust driver: saturation masking + outlier reweighting ──────────
+        //
+        // Plain least-squares pins a star's fitted peak to the brightest sample.
+        // A slightly saturated profile has a flat clipped top, and any model rising
+        // above that plateau is penalised at every clipped sample, so the optimiser
+        // keeps the amplitude at the cap. We therefore (1) drop a saturated plateau
+        // from the fit entirely, letting the wings drive the amplitude above the cap,
+        // and (2) down-weight gross outliers (e.g. a single hot / over-sensitive
+        // pixel) with Tukey's biweight across a couple of IRLS passes.
+        private static double[] FitRobust(Func<double[], double, double> model,
+                                          double[] xs, double[] ys, double[] p0, bool[] bad) {
+            int n = ys.Length;
+            int np = p0.Length;
+
+            // `bad` already flags saturated plateaus and isolated single-pixel spikes
+            // (hot pixels). Pre-masking those — and seeding the initial guess from the
+            // same clean set — keeps the very first fit out of a degenerate basin, which
+            // matters most for the Moffat's β parameter.
+            int kept = 0;
+            for (int i = 0; i < n; i++) if (!bad[i]) kept++;
+            // Need more surviving samples than free parameters or the fit is unstable.
+            if (kept <= np) bad = new bool[n];
+
+            var w = new double[n];
+            for (int i = 0; i < n; i++) w[i] = bad[i] ? 0.0 : 1.0;
+
+            var p = LevenbergMarquardt(model, xs, ys, p0, w) ?? p0;
+
+            // Two IRLS passes are plenty for nighttime QC; more just adds latency. The
+            // optimiser has already converged, so residual-based outlier identification
+            // is reliable: a star's wings have small residuals and survive, while a lone
+            // hot pixel has a large residual and is rejected.
+            for (int pass = 0; pass < 2; pass++) {
+                double scale = RobustScale(model, xs, ys, p, bad);
+                if (scale <= 1e-9) break;
+                for (int i = 0; i < n; i++) {
+                    if (bad[i]) { w[i] = 0.0; continue; }
+                    double r = (ys[i] - model(p, xs[i])) / scale;
+                    w[i] = TukeyWeight(r);
+                }
+                p = LevenbergMarquardt(model, xs, ys, p, w) ?? p;
+            }
+            return p;
+        }
+
+        // Mark a flat, near-maximum plateau (>= 2 samples) as saturated. A lone peak
+        // sample is treated as a real maximum (handled by robust reweighting instead),
+        // so an unsaturated star is never masked.
+        private static bool[] SaturationMask(double[] ys) {
+            int n = ys.Length;
+            var sat = new bool[n];
+            double max = ys.Max(), min = ys.Min();
+            double range = max - min;
+            if (range <= 0) return sat;
+            double tol = Math.Max(range * 0.005, 1e-9);
+            int nearMax = 0;
+            for (int i = 0; i < n; i++) if (ys[i] >= max - tol) nearMax++;
+            if (nearMax >= 2) {
+                for (int i = 0; i < n; i++) sat[i] = ys[i] >= max - tol;
+            }
+            return sat;
+        }
+
+        // Flags isolated single-sample positive spikes (hot / over-sensitive pixels). A
+        // sample is a spike only if it exceeds BOTH neighbours by more than 6σ, where σ
+        // is a robust noise estimate from consecutive differences. The both-sides test
+        // means a well-sampled star core (one neighbour stays high) is never flagged, so
+        // this won't clip a real — even smooth, peaked — profile.
+        private static bool[] SpikeMask(double[] ys) {
+            int n = ys.Length;
+            var mask = new bool[n];
+            if (n < 5) return mask;
+            var diffs = new double[n - 1];
+            for (int i = 0; i < n - 1; i++) diffs[i] = ys[i + 1] - ys[i];
+            // median|Δ| ≈ 0.6745·√2·σ, so this recovers σ of the per-sample noise.
+            double sigma = 1.4826 * MedianAbs(diffs) / Math.Sqrt(2.0);
+            if (sigma <= 1e-9) return mask;
+            double thr = 6.0 * sigma;
+            double bg = MedianOf(ys);
+            for (int i = 1; i < n - 1; i++) {
+                double drop = Math.Min(ys[i] - ys[i - 1], ys[i] - ys[i + 1]);
+                double height = ys[i] - bg;
+                // Spike = significant AND confined to this one sample: both neighbours
+                // fall most of the way back to background. A real star's nearer neighbour
+                // stays elevated, so its drop is a small fraction of the peak height.
+                if (drop > thr && height > 0 && drop > 0.6 * height) mask[i] = true;
+            }
+            return mask;
+        }
+
+        private static double MedianAbs(double[] xs) {
+            var a = new double[xs.Length];
+            for (int i = 0; i < xs.Length; i++) a[i] = Math.Abs(xs[i]);
+            Array.Sort(a);
+            int n = a.Length;
+            return n % 2 == 0 ? (a[n / 2 - 1] + a[n / 2]) / 2.0 : a[n / 2];
+        }
+
+        // Robust 1-σ estimate from the median absolute deviation of the residuals
+        // (excluding saturated samples). The 1.4826 factor makes MAD consistent with
+        // the standard deviation for Gaussian noise.
+        private static double RobustScale(Func<double[], double, double> model,
+                                          double[] xs, double[] ys, double[] p, bool[] sat) {
+            var res = new List<double>(xs.Length);
+            for (int i = 0; i < xs.Length; i++) {
+                if (!sat[i]) res.Add(ys[i] - model(p, xs[i]));
+            }
+            if (res.Count == 0) return 0;
+            double med = Median(res);
+            for (int i = 0; i < res.Count; i++) res[i] = Math.Abs(res[i] - med);
+            return 1.4826 * Median(res);
+        }
+
+        // Tukey biweight: full weight near zero, redescending to zero past c≈4.685σ,
+        // so a single gross outlier (hot pixel) is rejected outright.
+        private static double TukeyWeight(double t) {
+            const double c = 4.685;
+            if (Math.Abs(t) >= c) return 0.0;
+            double u = t / c;
+            double s = 1.0 - u * u;
+            return s * s;
+        }
+
+        private static double Median(List<double> v) {
+            var a = v.ToArray();
+            Array.Sort(a);
+            int m = a.Length / 2;
+            return (a.Length % 2 == 1) ? a[m] : 0.5 * (a[m - 1] + a[m]);
+        }
+
         // ─── Levenberg-Marquardt ──────────────────────────────────────────────
 
         private static double[] LevenbergMarquardt(Func<double[], double, double> model,
                                                    double[] xs, double[] ys, double[] p0,
+                                                   double[] weights = null,
                                                    int maxIters = 80, double tol = 1e-7) {
             int np = p0.Length;
             int nd = xs.Length;
             var p = (double[])p0.Clone();
             double lambda = 1e-3;
-            double chi2 = Chi2(model, xs, ys, p);
+            double chi2 = Chi2(model, xs, ys, p, weights);
             var residuals = new double[nd];
 
             for (int iter = 0; iter < maxIters; iter++) {
@@ -127,11 +262,17 @@ namespace NINA.Plugin.GraphWindow.Plots.Fitting {
                 for (int i = 0; i < np; i++) {
                     for (int j = 0; j < np; j++) {
                         double s = 0;
-                        for (int k = 0; k < nd; k++) s += J[k, i] * J[k, j];
+                        for (int k = 0; k < nd; k++) {
+                            double wk = weights?[k] ?? 1.0;
+                            s += wk * J[k, i] * J[k, j];
+                        }
                         H[i, j] = s;
                     }
                     double sg = 0;
-                    for (int k = 0; k < nd; k++) sg += J[k, i] * residuals[k];
+                    for (int k = 0; k < nd; k++) {
+                        double wk = weights?[k] ?? 1.0;
+                        sg += wk * J[k, i] * residuals[k];
+                    }
                     g[i] = sg;
                 }
                 // LM damping (Marquardt scaling).
@@ -141,9 +282,11 @@ namespace NINA.Plugin.GraphWindow.Plots.Fitting {
                 var delta = SolveLinearSystem(Hd, g);
                 if (delta == null) { lambda *= 10; if (lambda > 1e10) break; continue; }
 
+                // Gauss-Newton step. The Jacobian is dr/dp (= −d·model/dp) and g = Jᵀr,
+                // so the descent step is p − H⁻¹g (delta solves H·delta = g).
                 var pTry = new double[np];
-                for (int i = 0; i < np; i++) pTry[i] = p[i] + delta[i];
-                double chi2Try = Chi2(model, xs, ys, pTry);
+                for (int i = 0; i < np; i++) pTry[i] = p[i] - delta[i];
+                double chi2Try = Chi2(model, xs, ys, pTry, weights);
 
                 if (chi2Try < chi2) {
                     bool small = (chi2 - chi2Try) < tol * Math.Max(1.0, chi2);
@@ -159,11 +302,12 @@ namespace NINA.Plugin.GraphWindow.Plots.Fitting {
             return p;
         }
 
-        private static double Chi2(Func<double[], double, double> model, double[] xs, double[] ys, double[] p) {
+        private static double Chi2(Func<double[], double, double> model, double[] xs, double[] ys,
+                                   double[] p, double[] weights = null) {
             double s = 0;
             for (int i = 0; i < xs.Length; i++) {
                 double d = ys[i] - model(p, xs[i]);
-                s += d * d;
+                s += (weights?[i] ?? 1.0) * d * d;
             }
             return s;
         }
@@ -230,25 +374,82 @@ namespace NINA.Plugin.GraphWindow.Plots.Fitting {
 
         // ─── Helpers ──────────────────────────────────────────────────────────
 
+        // Intensity-weighted centre and width (σ) from image moments. Uses the median
+        // as the weighting floor so background noise nets out, then refines within a
+        // ±3σ window so far-field noise can't inflate the width. Far more reliable than
+        // counting integer samples above half-max, which undercounts sharp cores.
+        private static (double mu, double sigma) EstimateCenterWidth(double[] xs, double[] ys, bool[] bad) {
+            double floor = MedianOf(ys);
+            int peak = ArgMaxGood(ys, bad);
+            var (mu1, sig1) = Moments(xs, ys, bad, floor, double.PositiveInfinity, xs[peak]);
+            var (mu2, sig2) = Moments(xs, ys, bad, floor, 3.0 * sig1, mu1);
+            double sigma = sig2 > 0 ? sig2 : sig1;
+            return (mu2, Math.Max(0.8, sigma));
+        }
+
+        private static (double mu, double sigma) Moments(double[] xs, double[] ys, bool[] bad,
+                                                         double floor, double window, double center) {
+            double sw = 0, swx = 0;
+            for (int i = 0; i < xs.Length; i++) {
+                if (bad[i] || Math.Abs(xs[i] - center) > window) continue;
+                double w = ys[i] - floor;
+                if (w > 0) { sw += w; swx += w * xs[i]; }
+            }
+            if (sw <= 1e-9) return (xs[ArgMaxGood(ys, bad)], 1.5);
+            double mu = swx / sw;
+            double sv = 0;
+            for (int i = 0; i < xs.Length; i++) {
+                if (bad[i] || Math.Abs(xs[i] - center) > window) continue;
+                double w = ys[i] - floor;
+                if (w > 0) { double d = xs[i] - mu; sv += w * d * d; }
+            }
+            return (mu, Math.Sqrt(Math.Max(sv / sw, 0)));
+        }
+
+        // Saturated plateau OR isolated single-pixel spike — samples excluded from both
+        // the initial guess and the fit.
+        private static bool[] BadMask(double[] ys) {
+            int n = ys.Length;
+            var sat = SaturationMask(ys);
+            var spike = SpikeMask(ys);
+            var bad = new bool[n];
+            for (int i = 0; i < n; i++) bad[i] = sat[i] || spike[i];
+            return bad;
+        }
+
+        private static double MaxGood(double[] ys, bool[] bad) {
+            double m = double.NegativeInfinity;
+            bool any = false;
+            for (int i = 0; i < ys.Length; i++) {
+                if (bad[i]) continue;
+                if (ys[i] > m) { m = ys[i]; any = true; }
+            }
+            if (!any) for (int i = 0; i < ys.Length; i++) if (ys[i] > m) m = ys[i];
+            return m;
+        }
+
+        private static int ArgMaxGood(double[] ys, bool[] bad) {
+            int idx = -1;
+            double m = double.NegativeInfinity;
+            for (int i = 0; i < ys.Length; i++) {
+                if (bad[i]) continue;
+                if (ys[i] > m) { m = ys[i]; idx = i; }
+            }
+            return idx >= 0 ? idx : ArgMax(ys);
+        }
+
+        private static double MedianOf(double[] ys) {
+            var a = (double[])ys.Clone();
+            Array.Sort(a);
+            int n = a.Length;
+            return n % 2 == 0 ? (a[n / 2 - 1] + a[n / 2]) / 2.0 : a[n / 2];
+        }
+
         private static int ArgMax(double[] ys) {
             int idx = 0;
             double m = ys[0];
             for (int i = 1; i < ys.Length; i++) if (ys[i] > m) { m = ys[i]; idx = i; }
             return idx;
-        }
-
-        // Rough half-width estimate: distance between the two outermost x-values whose
-        // y exceeds the threshold. Used as a sigma/α seed for the LM optimiser.
-        private static double EstimateHalfWidth(double[] xs, double[] ys, double threshold) {
-            double xMin = double.PositiveInfinity, xMax = double.NegativeInfinity;
-            for (int i = 0; i < xs.Length; i++) {
-                if (ys[i] >= threshold) {
-                    if (xs[i] < xMin) xMin = xs[i];
-                    if (xs[i] > xMax) xMax = xs[i];
-                }
-            }
-            if (double.IsInfinity(xMin) || double.IsInfinity(xMax)) return 1.0;
-            return Math.Max(1.0, (xMax - xMin) / 2.0);
         }
 
         private static (double[] fx, double[] fy) SampleCurve(double[] xs,
