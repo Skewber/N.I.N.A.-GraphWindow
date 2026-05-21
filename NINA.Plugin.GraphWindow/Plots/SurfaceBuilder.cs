@@ -50,6 +50,71 @@ namespace NINA.Plugin.GraphWindow.Plots {
             return new SurfacePackage(group, bw - 1, bh - 1, zMax, pixelToZ, ranges);
         }
 
+        // Overload for a floating-point model grid (the ePSF). Values are typically
+        // peak-normalised to ~0..1; axes are reported in original-pixel offsets (±half).
+        public static SurfacePackage BuildSurface(double[,] model, double halfExtent) {
+            int bh = model.GetLength(0);
+            int bw = model.GetLength(1);
+            double min = double.MaxValue, max = double.MinValue;
+            for (int y = 0; y < bh; y++)
+                for (int x = 0; x < bw; x++) {
+                    var v = model[y, x];
+                    if (v < min) min = v;
+                    if (v > max) max = v;
+                }
+            double range = max - min;
+            if (range < 1e-9) range = 1e-9;
+            double zMax = Math.Max(bw, bh) * 0.5;
+            double pixelToZ = zMax / range;
+
+            var group = new Model3DGroup();
+            group.Children.Add(BuildSurfaceMeshD(model, min, range, zMax));
+            group.Children.Add(BuildCage(bw - 1, bh - 1, zMax));
+
+            var ranges = new AxisRanges(
+                -halfExtent, halfExtent,
+                -halfExtent, halfExtent,
+                min, max);
+            return new SurfacePackage(group, bw - 1, bh - 1, zMax, pixelToZ, ranges);
+        }
+
+        private static GeometryModel3D BuildSurfaceMeshD(double[,] box, double min, double range, double zMax) {
+            int bh = box.GetLength(0);
+            int bw = box.GetLength(1);
+
+            var positions = new Point3DCollection(bw * bh);
+            var indices = new Int32Collection((bw - 1) * (bh - 1) * 6);
+            var texCoords = new PointCollection(bw * bh);
+
+            for (int y = 0; y < bh; y++) {
+                for (int x = 0; x < bw; x++) {
+                    double v = (box[y, x] - min) / range;
+                    positions.Add(new Point3D(x, y, v * zMax));
+                    texCoords.Add(new System.Windows.Point(v, 0.5));
+                }
+            }
+            for (int y = 0; y < bh - 1; y++) {
+                for (int x = 0; x < bw - 1; x++) {
+                    int i0 = y * bw + x;
+                    int i1 = i0 + 1;
+                    int i2 = i0 + bw;
+                    int i3 = i2 + 1;
+                    indices.Add(i0); indices.Add(i2); indices.Add(i1);
+                    indices.Add(i1); indices.Add(i2); indices.Add(i3);
+                }
+            }
+
+            var mesh = new MeshGeometry3D {
+                Positions = positions,
+                TriangleIndices = indices,
+                TextureCoordinates = texCoords
+            };
+
+            var brush = BuildViridisGradient();
+            var material = new DiffuseMaterial(brush);
+            return new GeometryModel3D(mesh, material) { BackMaterial = material };
+        }
+
         private static GeometryModel3D BuildSurfaceMesh(ushort[,] box, ushort min, double range, double zMax) {
             int bh = box.GetLength(0);
             int bw = box.GetLength(1);

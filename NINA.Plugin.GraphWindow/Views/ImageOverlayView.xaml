@@ -37,13 +37,22 @@
                 SizeChanged="OverlayCanvas_SizeChanged"
                 Cursor="Cross" />
         </Grid>
-        <Button HorizontalAlignment="Right"
-                VerticalAlignment="Top"
-                Margin="0,4,4,0"
-                Padding="6,2"
-                Content="Fit"
-                ToolTip="Reset zoom and pan"
-                Click="ResetButton_Click" />
+        <StackPanel HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Orientation="Horizontal"
+                    Margin="0,4,4,0">
+            <Button x:Name="ClearRoiButton"
+                    Padding="6,2"
+                    Margin="0,0,4,0"
+                    Content="Clear ROI"
+                    Visibility="Collapsed"
+                    ToolTip="Remove the line/box selection. PSF modes then build from stars across the whole image."
+                    Click="ClearRoiButton_Click" />
+            <Button Padding="6,2"
+                    Content="Fit"
+                    ToolTip="Reset zoom and pan"
+                    Click="ResetButton_Click" />
+        </StackPanel>
         <TextBlock HorizontalAlignment="Right"
                    VerticalAlignment="Bottom"
                    Margin="6"

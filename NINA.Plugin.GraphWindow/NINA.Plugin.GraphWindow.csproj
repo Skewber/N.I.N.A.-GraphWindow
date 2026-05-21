@@ -16,6 +16,14 @@
     <PackageReference Include="NINA.Plugin" Version="3.0.0.2017-beta" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Embed the repo's branding asset as a WPF resource so the Options page can
+         show it via pack://application URI without any network dependency. Link=
+         keeps the file at its canonical assets/ location in the repo and the
+         resource manifest at Resources/icon.png inside the DLL. -->
+    <Resource Include="..\assets\icon.png" Link="Resources\icon.png" />
+  </ItemGroup>
+
   <Target Name="PostBuild" AfterTargets="PostBuildEvent">
     <Exec Command="if not exist &quot;%25localappdata%25\NINA\Plugins\3.0.0&quot; ( mkdir &quot;%25localappdata%25\NINA\Plugins\3.0.0&quot; )&#xD;&#xA;if not exist &quot;%25localappdata%25\NINA\Plugins\3.0.0\$(TargetName)&quot; ( mkdir &quot;%25localappdata%25\NINA\Plugins\3.0.0\$(TargetName)&quot; )&#xD;&#xA;xcopy &quot;$(TargetPath)&quot; &quot;%25localappdata%25\NINA\Plugins\3.0.0\$(TargetName)&quot; /h/i/c/k/e/r/y" />
   </Target>
