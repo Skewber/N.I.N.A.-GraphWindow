@@ -7,6 +7,7 @@
     xmlns:oxy="clr-namespace:OxyPlot.Wpf;assembly=OxyPlot.Wpf">
 
     <conv:FuncInvokeConverter x:Key="FuncInvoke" />
+    <conv:MinDimensionConverter x:Key="MinDimension" />
 
     <!-- Dockable header icon. NINA renders the GeometryGroup as a flat, single-colour
          silhouette (white when the tab is active, grey when inactive), so the design
@@ -176,10 +177,28 @@
                     </Grid>
                     <!-- PSF 2-D view: heatmap (bottom-right) flanked by its horizontal
                          cut (top) and 90°-rotated vertical cut (left). Each PlotView
-                         builds its own model via the factory converter. -->
-                    <Grid Background="#101010"
+                         builds its own model via the factory converter.
+                         The host fills the cell; the inner grid is sized to the largest
+                         square that fits (min of the host's width/height) and centred, so
+                         dragging the image/plot splitter shrinks the whole composite
+                         uniformly — the heatmap stays square and the marginal cuts keep
+                         matching its edges — instead of stretching into a thin strip. -->
+                    <Grid x:Name="PsfSquareHost" Background="#101010"
                           Visibility="{Binding PsfProfilesVisible,
                                   Converter={StaticResource VisibilityConverter}}">
+                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Grid.Width>
+                            <MultiBinding Converter="{StaticResource MinDimension}" ConverterParameter="8">
+                                <Binding Path="ActualWidth" ElementName="PsfSquareHost" />
+                                <Binding Path="ActualHeight" ElementName="PsfSquareHost" />
+                            </MultiBinding>
+                        </Grid.Width>
+                        <Grid.Height>
+                            <MultiBinding Converter="{StaticResource MinDimension}" ConverterParameter="8">
+                                <Binding Path="ActualWidth" ElementName="PsfSquareHost" />
+                                <Binding Path="ActualHeight" ElementName="PsfSquareHost" />
+                            </MultiBinding>
+                        </Grid.Height>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="2.4*" />
@@ -211,6 +230,7 @@
                                       Background="Transparent"
                                       Model="{Binding PsfHeatmapFactory,
                                           Converter={StaticResource FuncInvoke}}" />
+                    </Grid>
                     </Grid>
 
                     <!-- PSF detection-failed / hint message. -->
